@@ -1,52 +1,92 @@
 ; ============================================================================
 ; Module:       Transaction History Procedures (src\his_code.inc)
 ; Included in:  .CODE segment of BANKING.ASM
-; Procedures:   RECORD_HISTORY, DISPLAY_HISTORY
+; Procedures:   RECORD_HISTORY, RECORD_HISTORY_FOR, DISPLAY_HISTORY
 ; ============================================================================
 
 ; ----------------------------------------------------------------------------
 ; RECORD_HISTORY
-; Stores a successful transaction in the 10-entry circular buffer:
-;   txType[i]    = AL (TX_DEPOSIT or TX_WITHDRAW)
-;   txAmount[i]  = BX (transaction amount in PHP)
-;   txBalance[i] = DX (remaining account balance after transaction)
-; When buffer reaches 10 entries, overwrites oldest slot at txHead and
-; advances txHead = (txHead + 1) mod 10.
+; Records a transaction for the currently active account (activeAcctIdx).
+; Input: AL = txType, BX = txAmount, DX = newBalance
 ; Preserves: AX, BX, CX, DX, SI, DI
 ; ----------------------------------------------------------------------------
 RECORD_HISTORY PROC
+    PUSH CX
+    MOV  CH, activeAcctIdx
+    CALL RECORD_HISTORY_FOR
+    POP  CX
+    RET
+RECORD_HISTORY ENDP
+
+; ----------------------------------------------------------------------------
+; RECORD_HISTORY_FOR
+; Stores a successful transaction in the target account's 10-entry circular
+; buffer:
+;   CH = target account index (0..MAX_ACCOUNTS-1)
+;   AL = txType (TX_DEPOSIT, TX_WITHDRAW, TX_TRANSFER_OUT, TX_TRANSFER_IN)
+;   BX = transaction amount in PHP
+;   DX = remaining account balance after transaction
+; Preserves: AX, BX, CX, DX, SI, DI
+; ----------------------------------------------------------------------------
+RECORD_HISTORY_FOR PROC
     PUSH AX
     PUSH BX
     PUSH CX
     PUSH DX
     PUSH SI
     PUSH DI
+    PUSH BP
 
-    MOV  CX, txCount
+    ; Save input values: AL -> AH_save on stack via AX/BX/DX already pushed,
+    ; keep them in BP/stack: [BP]=saved values? Simpler: save AL, BX, DX in regs
+    ; after computing slot index SI.
+    PUSH AX                 ; [SP+4] = AL (txType)
+    PUSH BX                 ; [SP+2] = BX (txAmount)
+    PUSH DX                 ; [SP+0] = DX (newBalance)
+
+    MOV  BL, CH
+    XOR  BH, BH             ; BX = target account index (0..2)
+
+    ; Compute base index = acctIdx * 10 -> BP
+    MOV  AX, BX
+    SHL  AX, 1              ; AX = 2 * acctIdx
+    MOV  BP, AX
+    SHL  AX, 2              ; AX = 8 * acctIdx
+    ADD  BP, AX             ; BP = 10 * acctIdx
+
+    MOV  CL, txCount[BX]
+    XOR  CH, CH
     CMP  CX, MAX_HISTORY
-    JAE  RH_Full
+    JAE  RHF_Full
 
-    MOV  SI, CX
-    INC  txCount
-    JMP  RH_Store
+    MOV  SI, CX             ; Slot offset = txCount[acct]
+    INC  txCount[BX]
+    JMP  RHF_Store
 
-RH_Full:
-    MOV  SI, txHead
-    MOV  DI, txHead
-    INC  DI
-    CMP  DI, MAX_HISTORY
-    JB   RH_SaveHead
-    XOR  DI, DI
-RH_SaveHead:
-    MOV  txHead, DI
+RHF_Full:
+    MOV  AL, txHead[BX]
+    XOR  AH, AH
+    MOV  SI, AX             ; Overwrite oldest slot at txHead[acct]
+    INC  AX
+    CMP  AX, MAX_HISTORY
+    JB   RHF_SaveHead
+    XOR  AX, AX
+RHF_SaveHead:
+    MOV  txHead[BX], AL
 
-RH_Store:
+RHF_Store:
+    ADD  SI, BP             ; Absolute slot index = (acctIdx * 10) + slotOffset
+    POP  DX                 ; Restore newBalance
+    POP  BX                 ; Restore txAmount
+    POP  AX                 ; Restore txType in AL
+
     MOV  txType[SI], AL
     MOV  DI, SI
     SHL  DI, 1              ; Word offset = index * 2
     MOV  txAmount[DI], BX
     MOV  txBalance[DI], DX
 
+    POP  BP
     POP  DI
     POP  SI
     POP  DX
@@ -54,12 +94,12 @@ RH_Store:
     POP  BX
     POP  AX
     RET
-RECORD_HISTORY ENDP
+RECORD_HISTORY_FOR ENDP
 
 ; ----------------------------------------------------------------------------
 ; DISPLAY_HISTORY
 ; Displays a clean, column-aligned table of up to the last 10 successful
-; transactions (number, type, amount, and remaining balance after transaction).
+; transactions for the active account.
 ; Preserves: AX, BX, CX, DX, SI, DI
 ; ----------------------------------------------------------------------------
 DISPLAY_HISTORY PROC
@@ -69,6 +109,7 @@ DISPLAY_HISTORY PROC
     PUSH DX
     PUSH SI
     PUSH DI
+    PUSH BP
 
     CALL CLEAR_SCREEN
     CALL DRAW_BORDER
@@ -114,7 +155,10 @@ DISPLAY_HISTORY PROC
     MOV  BL, ATTR_BORDER
     CALL DRAW_HLINE
 
-    MOV  CX, txCount
+    MOV  BL, activeAcctIdx
+    XOR  BH, BH
+    MOV  CL, txCount[BX]
+    XOR  CH, CH
     CMP  CX, 0
     JNE  DH_HasRows
 
@@ -127,7 +171,16 @@ DISPLAY_HISTORY PROC
     JMP  DH_Wait
 
 DH_HasRows:
-    MOV  SI, txHead         ; Circular read index (oldest entry first)
+    ; Compute BP = activeAcctIdx * 10
+    MOV  AX, BX
+    SHL  AX, 1
+    MOV  BP, AX
+    SHL  AX, 2
+    ADD  BP, AX
+
+    MOV  AL, txHead[BX]
+    XOR  AH, AH
+    MOV  SI, AX             ; Circular read index (0..9, oldest first)
     MOV  DH, 9              ; Starting screen row (rows 9..18 = 10 rows)
     MOV  BH, 1              ; Display transaction number (1..10)
 
@@ -147,14 +200,19 @@ DH_NoZero:
     CALL PRINT_NUMBER_COL
     POP  BX
 
-    ; Word offset DI = SI * 2
-    MOV  DI, SI
-    SHL  DI, 1
+    ; Absolute byte index DI = BP + SI
+    MOV  DI, BP
+    ADD  DI, SI
+    MOV  AL, txType[DI]
+    SHL  DI, 1              ; Absolute word offset = (BP + SI) * 2
 
     ; --- Column 2 & 3: Type (col 12) and Amount (col 27) ---
-    MOV  AL, txType[SI]
     CMP  AL, TX_DEPOSIT
     JE   DH_ShowDep
+    CMP  AL, TX_TRANSFER_IN
+    JE   DH_ShowTrfIn
+    CMP  AL, TX_TRANSFER_OUT
+    JE   DH_ShowTrfOut
 
     ; Withdrawal row (Yellow)
     PUSH BX
@@ -163,7 +221,17 @@ DH_NoZero:
     LEA  SI, strTypeWithdraw
     MOV  BL, ATTR_WITHDRAW
     CALL PRINT_AT
+    JMP  DH_PrintMinusAmt
 
+DH_ShowTrfOut:
+    PUSH BX
+    PUSH SI
+    MOV  DL, 12
+    LEA  SI, strTypeTrfOut
+    MOV  BL, ATTR_WITHDRAW
+    CALL PRINT_AT
+
+DH_PrintMinusAmt:
     MOV  DL, 27
     LEA  SI, strMinusPhp
     MOV  BL, ATTR_WITHDRAW
@@ -175,14 +243,23 @@ DH_NoZero:
     JMP  DH_ShowBalAfter
 
 DH_ShowDep:
-    ; Deposit row (Bright Green)
     PUSH BX
     PUSH SI
     MOV  DL, 12
     LEA  SI, strTypeDeposit
     MOV  BL, ATTR_DEPOSIT
     CALL PRINT_AT
+    JMP  DH_PrintPlusAmt
 
+DH_ShowTrfIn:
+    PUSH BX
+    PUSH SI
+    MOV  DL, 12
+    LEA  SI, strTypeTrfIn
+    MOV  BL, ATTR_DEPOSIT
+    CALL PRINT_AT
+
+DH_PrintPlusAmt:
     MOV  DL, 27
     LEA  SI, strPlusPhp
     MOV  BL, ATTR_DEPOSIT
@@ -218,6 +295,7 @@ DH_AdvanceRow:
 DH_Wait:
     CALL WAIT_FOR_KEY
 
+    POP  BP
     POP  DI
     POP  SI
     POP  DX

@@ -42,7 +42,7 @@ WITHDRAW_MONEY PROC
     LEA  SI, strWdrAcct
     MOV  BL, ATTR_MENU
     CALL PRINT_AT
-    LEA  SI, acctName
+    CALL GET_ACTIVE_ACCT_NAME
     MOV  BL, ATTR_TITLE
     CALL PRINT_STR_CUR
 
@@ -51,7 +51,7 @@ WITHDRAW_MONEY PROC
     LEA  SI, strWdrAvail
     MOV  BL, ATTR_MENU
     CALL PRINT_AT
-    MOV  AX, currentBalance
+    CALL GET_ACTIVE_BALANCE
     MOV  BL, ATTR_BALANCE
     CALL PRINT_PHP_AMT
 
@@ -70,6 +70,11 @@ WITHDRAW_MONEY PROC
     CALL GET_NUMERIC_INPUT
     JNC  WM_CheckZero
 
+    CMP  AX, 3              ; ESC cancels back to Main Menu
+    JNE  WM_CheckOvf
+    JMP  WM_Exit
+
+WM_CheckOvf:
     CMP  AX, 2
     JE   WM_InputOverflow
     MOV  DH, 15
@@ -93,7 +98,8 @@ WM_CheckZero:
 
 WM_CheckBalance:
     MOV  BX, AX             ; BX = requested withdrawal amount
-    CMP  BX, currentBalance
+    CALL GET_ACTIVE_BALANCE
+    CMP  BX, AX
     JBE  WM_Process
     MOV  DH, 15
     LEA  SI, errInsuffBal
@@ -101,9 +107,8 @@ WM_CheckBalance:
     JMP  WM_Wait
 
 WM_Process:
-    MOV  AX, currentBalance
     SUB  AX, BX
-    MOV  currentBalance, AX
+    CALL SET_ACTIVE_BALANCE
 
     ; Record successful withdrawal (AL=TX_WITHDRAW, BX=amount, DX=newBalance)
     MOV  DX, AX
@@ -131,12 +136,14 @@ WM_Process:
     LEA  SI, strWdrNewBalLbl
     MOV  BL, ATTR_MENU
     CALL PRINT_AT
-    MOV  AX, currentBalance
+    CALL GET_ACTIVE_BALANCE
     MOV  BL, ATTR_BALANCE
     CALL PRINT_PHP_AMT
 
 WM_Wait:
     CALL WAIT_FOR_KEY
+
+WM_Exit:
 
     POP  SI
     POP  DX

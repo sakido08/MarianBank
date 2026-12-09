@@ -1,7 +1,10 @@
 ; ============================================================================
-; Module:       Numeric Input & PHP Formatting Procedures (src\io_code.inc)
+; Module:       Numeric Input, Multi-Account & PHP Formatting (src\io_code.inc)
 ; Included in:  .CODE segment of BANKING.ASM
-; Procedures:   GET_NUMERIC_INPUT, PRINT_NUMBER_COL, PRINT_PHP_AMT
+; Procedures:   GET_NUMERIC_INPUT, READ_ACCT_NUM, FIND_ACCOUNT_BY_NUM,
+;               GET_ACTIVE_ACCT_NAME, GET_ACTIVE_ACCT_NUM,
+;               GET_ACTIVE_BALANCE, SET_ACTIVE_BALANCE,
+;               PRINT_NUMBER_COL, PRINT_PHP_AMT
 ; ============================================================================
 
 ; ----------------------------------------------------------------------------
@@ -9,13 +12,13 @@
 ; Reads an interactive line of characters at the current cursor position
 ; using DOS INT 21h (AH=08h) and echoes in Bright White on Dark Blue via
 ; BIOS INT 10h so the colored dashboard background stays intact.
-; Supports Backspace editing. Validates that all characters are ASCII digits
-; '0'..'9' and converts them into an unsigned 16-bit integer (0..65535).
+; Supports Backspace editing and ESC (1Bh) to cancel.
 ;
 ; Output:
 ;   CF = 0 -> Valid; AX = 16-bit unsigned integer (0..65535)
-;   CF = 1 -> Error; AX = 1 (empty or invalid characters)
-;                    AX = 2 (numeric overflow > 65535)
+;   CF = 1 -> Error/Cancel; AX = 1 (empty or invalid characters)
+;                           AX = 2 (numeric overflow > 65535)
+;                           AX = 3 (user pressed ESC to cancel)
 ; Preserves: BX, CX, DX, SI, DI
 ; ----------------------------------------------------------------------------
 GET_NUMERIC_INPUT PROC
@@ -38,6 +41,11 @@ GNI_ReadLoop:
     JMP  GNI_ReadLoop
 
 GNI_NotExt:
+    CMP  AL, 1Bh            ; ESC cancels input
+    JNE  GNI_CheckEnter
+    JMP  GNI_Cancelled
+
+GNI_CheckEnter:
     CMP  AL, 0Dh            ; ENTER submits the line
     JE   GNI_EndRead
 
@@ -135,6 +143,11 @@ GNI_BadInput:
 GNI_Overflow:
     MOV  AX, 2
     STC
+    JMP  GNI_Exit
+
+GNI_Cancelled:
+    MOV  AX, 3
+    STC
 
 GNI_Exit:
     POP  DI
@@ -208,3 +221,205 @@ PRINT_PHP_AMT PROC
     POP  SI
     RET
 PRINT_PHP_AMT ENDP
+
+; ----------------------------------------------------------------------------
+; READ_ACCT_NUM
+; Reads a 7-digit account number ('0'..'9') at (DH, DL) into numInputBuf
+; (null/'$'-terminated at index 7). Supports Backspace and ESC to cancel.
+; Output:
+;   CF = 0 -> Valid 7 digits stored in numInputBuf[0..6], '$' at [7]
+;   CF = 1 -> AL = 1 (fewer than 7 digits), AL = 3 (ESC cancelled)
+; Preserves: BX, CX, DX, SI
+; ----------------------------------------------------------------------------
+READ_ACCT_NUM PROC
+    PUSH BX
+    PUSH CX
+    PUSH DX
+    PUSH SI
+
+    MOV  CX, ACCT_NUM_LEN
+    MOV  AL, ' '
+    MOV  BL, ATTR_BG
+    CALL DRAW_HLINE
+    CALL SET_CURSOR
+
+    XOR  SI, SI
+
+RAN_Loop:
+    MOV  AH, 08h
+    INT  21h
+    CMP  AL, 0
+    JNE  RAN_NotExt
+    MOV  AH, 08h
+    INT  21h
+    JMP  RAN_Loop
+
+RAN_NotExt:
+    CMP  AL, 1Bh            ; ESC cancels
+    JE   RAN_Cancel
+    CMP  AL, 0Dh            ; ENTER submits
+    JE   RAN_Submit
+    CMP  AL, 08h            ; BACKSPACE
+    JE   RAN_Backspace
+
+    CMP  AL, '0'
+    JB   RAN_Loop
+    CMP  AL, '9'
+    JA   RAN_Loop
+
+    CMP  SI, ACCT_NUM_LEN
+    JAE  RAN_Loop
+
+    MOV  numInputBuf[SI], AL
+    INC  SI
+    MOV  BL, ATTR_TITLE
+    CALL PRINT_CHAR_CUR
+    JMP  RAN_Loop
+
+RAN_Backspace:
+    CMP  SI, 0
+    JE   RAN_Loop
+    DEC  SI
+
+    MOV  AH, 03h
+    MOV  BH, 00h
+    INT  10h
+    DEC  DL
+    MOV  AH, 02h
+    MOV  BH, 00h
+    INT  10h
+
+    MOV  AH, 09h
+    MOV  AL, ' '
+    MOV  BH, 00h
+    MOV  BL, ATTR_BG
+    MOV  CX, 1
+    INT  10h
+    JMP  RAN_Loop
+
+RAN_Submit:
+    CMP  SI, ACCT_NUM_LEN
+    JNE  RAN_TooShort
+    MOV  numInputBuf[SI], '$'
+    CLC
+    JMP  RAN_Exit
+
+RAN_TooShort:
+    MOV  AL, 1
+    STC
+    JMP  RAN_Exit
+
+RAN_Cancel:
+    MOV  AL, 3
+    STC
+
+RAN_Exit:
+    POP  SI
+    POP  DX
+    POP  CX
+    POP  BX
+    RET
+READ_ACCT_NUM ENDP
+
+; ----------------------------------------------------------------------------
+; FIND_ACCOUNT_BY_NUM
+; Searches acctNumPtrs[0..MAX_ACCOUNTS-1] for a match with numInputBuf[0..6].
+; Output:
+;   CF = 0 -> Match found; AL = account index (0..MAX_ACCOUNTS-1)
+;   CF = 1 -> Not found
+; Preserves: BX, CX, DX, SI, DI
+; ----------------------------------------------------------------------------
+FIND_ACCOUNT_BY_NUM PROC
+    PUSH BX
+    PUSH CX
+    PUSH DX
+    PUSH SI
+    PUSH DI
+
+    XOR  BX, BX             ; BX = candidate account index (0..2)
+FAB_NextAcct:
+    CMP  BX, MAX_ACCOUNTS
+    JAE  FAB_NotFound
+
+    MOV  DI, BX
+    SHL  DI, 1
+    MOV  DI, acctNumPtrs[DI]
+    LEA  SI, numInputBuf
+    MOV  CX, ACCT_NUM_LEN
+
+FAB_CmpLoop:
+    MOV  AL, [SI]
+    CMP  AL, [DI]
+    JNE  FAB_Mismatch
+    INC  SI
+    INC  DI
+    LOOP FAB_CmpLoop
+
+    MOV  AL, BL
+    CLC
+    JMP  FAB_Exit
+
+FAB_Mismatch:
+    INC  BX
+    JMP  FAB_NextAcct
+
+FAB_NotFound:
+    STC
+
+FAB_Exit:
+    POP  DI
+    POP  SI
+    POP  DX
+    POP  CX
+    POP  BX
+    RET
+FIND_ACCOUNT_BY_NUM ENDP
+
+; ----------------------------------------------------------------------------
+; GET_ACTIVE_ACCT_NAME / GET_ACTIVE_ACCT_NUM
+; Returns SI = offset of '$'-terminated name or number for activeAcctIdx.
+; Preserves: AX, BX
+; ----------------------------------------------------------------------------
+GET_ACTIVE_ACCT_NAME PROC
+    PUSH BX
+    MOV  BL, activeAcctIdx
+    XOR  BH, BH
+    SHL  BX, 1
+    MOV  SI, acctNamePtrs[BX]
+    POP  BX
+    RET
+GET_ACTIVE_ACCT_NAME ENDP
+
+GET_ACTIVE_ACCT_NUM PROC
+    PUSH BX
+    MOV  BL, activeAcctIdx
+    XOR  BH, BH
+    SHL  BX, 1
+    MOV  SI, acctNumPtrs[BX]
+    POP  BX
+    RET
+GET_ACTIVE_ACCT_NUM ENDP
+
+; ----------------------------------------------------------------------------
+; GET_ACTIVE_BALANCE / SET_ACTIVE_BALANCE
+; Gets or sets the 16-bit balance in acctBalances for activeAcctIdx.
+; ----------------------------------------------------------------------------
+GET_ACTIVE_BALANCE PROC
+    PUSH BX
+    MOV  BL, activeAcctIdx
+    XOR  BH, BH
+    SHL  BX, 1
+    MOV  AX, acctBalances[BX]
+    POP  BX
+    RET
+GET_ACTIVE_BALANCE ENDP
+
+SET_ACTIVE_BALANCE PROC
+    PUSH BX
+    MOV  BL, activeAcctIdx
+    XOR  BH, BH
+    SHL  BX, 1
+    MOV  acctBalances[BX], AX
+    POP  BX
+    RET
+SET_ACTIVE_BALANCE ENDP

@@ -27,42 +27,48 @@ ABOUT_MARIANBANK PROC
     MOV  DH, 5
     LEA  SI, about_art
 
-@@abt_line_loop:
+AM_ArtLineLoop:
     PUSH CX
     PUSH DX
     MOV  DL, 14
     CALL SET_CURSOR
     MOV  BL, ATTR_HEADING
 
-@@abt_char_loop:
+AM_ArtCharLoop:
     LODSB
     CMP  AL, 0
-    JE   @@abt_next_row
+    JE   AM_ArtNextRow
     CALL PRINT_CHAR_CUR
-    JMP  @@abt_char_loop
+    JMP  AM_ArtCharLoop
 
-@@abt_next_row:
+AM_ArtNextRow:
     POP  DX
     INC  DH
     POP  CX
-    LOOP @@abt_line_loop
+    LOOP AM_ArtLineLoop
 
     ; General system description lines above the footer divider
-    MOV  DH, 18
+    MOV  DH, 17
     MOV  DL, 6
     LEA  SI, strAboutLine1
     MOV  BL, ATTR_BALANCE
     CALL PRINT_AT
 
-    MOV  DH, 19
+    MOV  DH, 18
     MOV  DL, 6
     LEA  SI, strAboutLine2
     MOV  BL, ATTR_MENU
     CALL PRINT_AT
 
-    MOV  DH, 20
+    MOV  DH, 19
     MOV  DL, 6
     LEA  SI, strAboutLine3
+    MOV  BL, ATTR_MENU
+    CALL PRINT_AT
+
+    MOV  DH, 20
+    MOV  DL, 6
+    LEA  SI, strAboutLine4
     MOV  BL, ATTR_MENU
     CALL PRINT_AT
 

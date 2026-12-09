@@ -61,7 +61,7 @@ CHECK_BALANCE PROC
     LEA  SI, strBalName
     MOV  BL, ATTR_MENU
     CALL PRINT_AT
-    LEA  SI, acctName
+    CALL GET_ACTIVE_ACCT_NAME
     MOV  BL, ATTR_TITLE
     CALL PRINT_STR_CUR
 
@@ -71,7 +71,7 @@ CHECK_BALANCE PROC
     LEA  SI, strBalNumber
     MOV  BL, ATTR_MENU
     CALL PRINT_AT
-    LEA  SI, acctNumber
+    CALL GET_ACTIVE_ACCT_NUM
     MOV  BL, ATTR_TITLE
     CALL PRINT_STR_CUR
 
@@ -88,16 +88,9 @@ CHECK_BALANCE PROC
     LEA  SI, strBalCurrent
     MOV  BL, ATTR_MENU
     CALL PRINT_AT
-    MOV  AX, currentBalance
+    CALL GET_ACTIVE_BALANCE
     MOV  BL, ATTR_BALANCE
     CALL PRINT_PHP_AMT
-
-    ; Return-to-menu prompt
-    MOV  DH, 19
-    MOV  DL, 20
-    LEA  SI, strBalReturn
-    MOV  BL, ATTR_PROMPT
-    CALL PRINT_AT
 
     CALL WAIT_FOR_KEY
 

@@ -8,14 +8,14 @@
     ; strSecAbout     DB "ABOUT MARIANBANK$"
     strAboutLine1   DB 'MarianBank System - "Pera mo, Pera ko, Pera nating lahat!"$'
     strAboutLine2   DB "A 16-bit x86 assembly banking dashboard built for DOS (TASM/TLINK)$"
-    strAboutLine3   DB "featuring account info, withdrawals, deposits, balance checks,$"
-    strAboutLine4   DB "and transaction history.$"
+    strAboutLine3   DB "featuring multi-account login, withdrawals, deposits, fund transfers,$"
+    strAboutLine4   DB "balance inquiry, and per-account transaction history.$"
 
     about_art LABEL BYTE
         DB '         _._._                       _._._', 0
         DB '        _|   |_                     _|   |_', 0
         DB '        | ... |_._._._._._._._._._._| ... |', 0
-        DB '        | ||| |  o MARIANBANK o  | ||| |', 0
+        DB '        | ||| |   o MARIANBANK o    | ||| |', 0
         DB '        | """ |  """    """    """  | """ |', 0
         DB '   ())  |[-|-]| [-|-]  [-|-]  [-|-] |[-|-]|  ())', 0
         DB '  (())) |     |---------------------|     | (()))', 0

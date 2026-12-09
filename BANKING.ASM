@@ -17,20 +17,21 @@
 .DATA
     INCLUDE src\abt_data.inc    ; About MarianBank description & ASCII art
     INCLUDE src\ui_data.inc     ; BIOS colors, CP437 box chars, headers/footers
-    INCLUDE src\io_data.inc     ; Account data (PHP 10,000), numeric input buf
+    INCLUDE src\io_data.inc     ; Multi-account state, balances, numeric input buf
     INCLUDE src\mnu_data.inc    ; Main menu dashboard & exit dialog strings
     INCLUDE src\wdr_data.inc    ; Withdraw screen strings
     INCLUDE src\dep_data.inc    ; Deposit screen strings
     INCLUDE src\bal_data.inc    ; Check balance screen strings
-    INCLUDE src\his_data.inc    ; 10-entry circular history arrays & table hdrs
+    INCLUDE src\his_data.inc    ; Per-account 10-entry circular history arrays
+    INCLUDE src\trf_data.inc    ; Fund transfer screen strings & state
     INCLUDE src\ani_data.inc    ; Startup ATM card-swipe intro animation data
-    INCLUDE src\pin_data.inc    ; First-time PIN setup & 3-try masked login data
+    INCLUDE src\pin_data.inc    ; Multi-account ATM login & lockout data
 .CODE
 
 ; ============================================================================
 ; MAIN - Program Entry Point
-; Sets 80x25 16-color video mode, displays dashboard menu, and dispatches
-; user selections [1]-[5] until exit is confirmed.
+; Sets 80x25 16-color video mode, runs intro animation and multi-account
+; login, then dispatches user selections [1]-[8] until exit is confirmed.
 ; ============================================================================
 MAIN PROC
     MOV  AX, @DATA
@@ -43,8 +44,8 @@ MAIN PROC
     ; Play startup ATM card-insertion animation (press any key to skip)
     CALL PLAY_INTRO_ANIM
 
-    ; First-time Card Activation (set 4-digit PIN) + 3-try masked ATM Login
-    CALL SETUP_PIN
+MM_Login:
+    ; Multi-account masked ATM Login (Account Number + 4-digit PIN, 3 tries)
     CALL LOGIN_PIN
     CMP  AL, 1
     JE   MM_Redraw
@@ -54,8 +55,8 @@ MM_Redraw:
     CALL DISPLAY_MENU
 
 MM_ReadKey:
-    ; Position cursor right after "Select an option [1-5]: " (row 18, col 30)
-    MOV  DH, 18
+    ; Position cursor right after "Select an option [1-8]: " (row 19, col 30)
+    MOV  DH, 19
     MOV  DL, 30
     CALL SET_CURSOR
 
@@ -81,12 +82,16 @@ MM_Dispatch:
     CMP  BL, '4'
     JE   MM_History
     CMP  BL, '5'
-    JE   MM_Exit
+    JE   MM_Transfer
     CMP  BL, '6'
+    JE   MM_Logout
+    CMP  BL, '7'
     JE   MM_About
+    CMP  BL, '8'
+    JE   MM_Exit
 
-    ; Show inline Bright Red error on row 19 and keep menu visible
-    MOV  DH, 19
+    ; Show inline Bright Red error on row 20 and keep menu visible
+    MOV  DH, 20
     LEA  SI, errBadMenu
     CALL DISPLAY_ERROR
     JMP  MM_ReadKey
@@ -106,6 +111,13 @@ MM_Balance:
 MM_History:
     CALL DISPLAY_HISTORY
     JMP  MM_Redraw
+
+MM_Transfer:
+    CALL TRANSFER_MONEY
+    JMP  MM_Redraw
+
+MM_Logout:
+    JMP  MM_Login
 
 MM_Exit:
     CALL EXIT_PROGRAM
@@ -127,13 +139,14 @@ MAIN ENDP
     ; ------------------------------------------------------------------------
     INCLUDE src\abt_code.inc    ; ABOUT_MARIANBANK
     INCLUDE src\ui_code.inc     ; CLEAR_SCREEN, DRAW_BORDER, DISPLAY_HEADER, etc.
-    INCLUDE src\io_code.inc     ; GET_NUMERIC_INPUT, PRINT_NUMBER_COL, PRINT_PHP_AMT
+    INCLUDE src\io_code.inc     ; GET_NUMERIC_INPUT, READ_ACCT_NUM, FIND_ACCOUNT_BY_NUM
     INCLUDE src\mnu_code.inc    ; DISPLAY_MENU, EXIT_PROGRAM
     INCLUDE src\wdr_code.inc    ; WITHDRAW_MONEY
     INCLUDE src\dep_code.inc    ; DEPOSIT_MONEY
     INCLUDE src\bal_code.inc    ; CHECK_BALANCE
-    INCLUDE src\his_code.inc    ; RECORD_HISTORY, DISPLAY_HISTORY
+    INCLUDE src\his_code.inc    ; RECORD_HISTORY, RECORD_HISTORY_FOR, DISPLAY_HISTORY
+    INCLUDE src\trf_code.inc    ; TRANSFER_MONEY
     INCLUDE src\ani_code.inc    ; PLAY_INTRO_ANIM (ATM card swipe intro)
-    INCLUDE src\pin_code.inc    ; SETUP_PIN, LOGIN_PIN (masked PIN + lockout)
+    INCLUDE src\pin_code.inc    ; LOGIN_PIN, VERIFY_ACTIVE_PIN, READ_PIN_MASKED
 
 END MAIN

@@ -42,7 +42,7 @@ DEPOSIT_MONEY PROC
     LEA  SI, strDepAcct
     MOV  BL, ATTR_MENU
     CALL PRINT_AT
-    LEA  SI, acctName
+    CALL GET_ACTIVE_ACCT_NAME
     MOV  BL, ATTR_TITLE
     CALL PRINT_STR_CUR
 
@@ -51,12 +51,13 @@ DEPOSIT_MONEY PROC
     LEA  SI, strDepCurr
     MOV  BL, ATTR_MENU
     CALL PRINT_AT
-    MOV  AX, currentBalance
+    CALL GET_ACTIVE_BALANCE
     MOV  BL, ATTR_BALANCE
     CALL PRINT_PHP_AMT
 
     ; Check if balance is already at 65,535
-    CMP  currentBalance, 0FFFFh
+    CALL GET_ACTIVE_BALANCE
+    CMP  AX, 0FFFFh
     JNE  DM_ShowPrompt
     MOV  DH, 15
     LEA  SI, errBalAtMax
@@ -77,6 +78,11 @@ DM_ShowPrompt:
     CALL GET_NUMERIC_INPUT
     JNC  DM_CheckZero
 
+    CMP  AX, 3              ; ESC cancels back to Main Menu
+    JNE  DM_CheckOvf
+    JMP  DM_Exit
+
+DM_CheckOvf:
     CMP  AX, 2
     JE   DM_InputOverflow
     MOV  DH, 15
@@ -100,7 +106,7 @@ DM_CheckZero:
 
 DM_CheckAddOvf:
     MOV  BX, AX             ; BX = deposit amount
-    MOV  AX, currentBalance
+    CALL GET_ACTIVE_BALANCE
     ADD  AX, BX             ; CF = 1 if balance + amount > 65,535
     JNC  DM_Process
     MOV  DH, 15
@@ -109,7 +115,7 @@ DM_CheckAddOvf:
     JMP  DM_Wait
 
 DM_Process:
-    MOV  currentBalance, AX
+    CALL SET_ACTIVE_BALANCE
 
     ; Record successful deposit (AL=TX_DEPOSIT, BX=amount, DX=newBalance)
     MOV  DX, AX
@@ -137,12 +143,14 @@ DM_Process:
     LEA  SI, strDepNewBalLbl
     MOV  BL, ATTR_MENU
     CALL PRINT_AT
-    MOV  AX, currentBalance
+    CALL GET_ACTIVE_BALANCE
     MOV  BL, ATTR_BALANCE
     CALL PRINT_PHP_AMT
 
 DM_Wait:
     CALL WAIT_FOR_KEY
+
+DM_Exit:
 
     POP  SI
     POP  DX
