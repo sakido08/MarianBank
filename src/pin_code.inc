@@ -70,6 +70,7 @@ RPM_NotExt:
     MOV  AL, '*'
     MOV  BL, ATTR_TITLE
     CALL PRINT_CHAR_CUR
+    CALL PLAY_ATM_BEEP
     JMP  RPM_Loop
 
 RPM_Backspace:
