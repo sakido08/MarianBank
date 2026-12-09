@@ -2,7 +2,7 @@
 ; Module:       UI Colors, Borders & Shared Display Data (src\ui_data.inc)
 ; Included in:  .DATA segment of BANKING.ASM
 ; Description:  BIOS INT 10h color attributes, CP437 box-drawing constants,
-;               header/footer text, and status message prefixes.
+;               header/footer text, status message prefixes, and peso_art.
 ; ============================================================================
 
     ; ------------------------------------------------------------------------
@@ -53,3 +53,16 @@
     strErrPrefix    DB "[ERROR] $"
     strOkPrefix     DB "[OK] $"
     strPhpPrefix    DB "PHP $"
+
+    ; ------------------------------------------------------------------------
+    ; Borderless Peso Emblem (8 rows, null-terminated per row)
+    ; ------------------------------------------------------------------------
+    peso_art LABEL BYTE
+        DB '  ######   ', 0
+        DB ' ######### ', 0
+        DB '  ##   ##  ', 0
+        DB ' ######### ', 0
+        DB '  ######   ', 0
+        DB '  ##       ', 0
+        DB '  ##       ', 0
+        DB '  ##       ', 0

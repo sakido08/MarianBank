@@ -8,7 +8,7 @@
 ; DISPLAY_MENU
 ; Renders the full banking dashboard: outer frame, header, Account Information
 ; box (name, account number, live balance in bright green), Main Menu options,
-; and user input prompt.
+; borderless Peso emblem on the right panel, and user input prompt.
 ; Preserves: AX, BX, CX, DX, SI
 ; ----------------------------------------------------------------------------
 DISPLAY_MENU PROC
@@ -124,17 +124,30 @@ DISPLAY_MENU PROC
     MOV  BL, ATTR_MENU
     CALL PRINT_STR_CUR
 
-    ; Footer bar
-    MOV  DL, 10
-    LEA  SI, strFooterMenu
-    CALL DISPLAY_FOOTER
+    ; --- Section 3: Borderless Peso Emblem on Right Panel ---
+    MOV  CX, 8              ; 8 rows tall
+    MOV  DH, 10             ; start row (clears row 9 box border)
+    LEA  SI, peso_art
 
-    ; Selection Prompt
-    MOV  DH, 18
-    MOV  DL, 6
-    LEA  SI, strSelectOpt
-    MOV  BL, ATTR_PROMPT
-    CALL PRINT_AT
+@@peso_line_loop:
+    PUSH CX
+    PUSH DX
+    MOV  DL, 54             ; right-side column position
+    CALL SET_CURSOR
+    MOV  BL, ATTR_HEADING   ; Light Cyan (or 0Eh for Bright Yellow)
+
+@@peso_char_loop:
+    LODSB
+    CMP  AL, 0
+    JE   @@peso_next_row
+    CALL PRINT_CHAR_CUR
+    JMP  @@peso_char_loop
+
+@@peso_next_row:
+    POP  DX
+    INC  DH
+    POP  CX
+    LOOP @@peso_line_loop
 
     POP  SI
     POP  DX
