@@ -8,7 +8,7 @@
     ; ------------------------------------------------------------------------
     ; Configurable Account Constants (modify INIT_BALANCE here as needed)
     ; ------------------------------------------------------------------------
-    INIT_BALANCE    EQU 10000       ; Default starting balance: PHP 10,000
+    INIT_BALANCE    EQU 0           ; Default starting balance: PHP 0
     MAX_NUM_CHARS   EQU 15          ; Max characters accepted in input box
     MAX_HISTORY     EQU 10          ; Store last 10 successful transactions
     TX_DEPOSIT      EQU 1           ; History type code: Deposit
@@ -17,8 +17,8 @@
     ; ------------------------------------------------------------------------
     ; Account Data Stored in Memory
     ; ------------------------------------------------------------------------
-    acctName        DB "CUSTOMER$"
-    acctNumber      DB "100001$"
+    acctName        DB "Henry Tero$"
+    acctNumber      DB "9116969$"
     currentBalance  DW INIT_BALANCE ; Dynamic 16-bit unsigned balance (0..65535)
 
     ; ------------------------------------------------------------------------

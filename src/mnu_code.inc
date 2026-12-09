@@ -250,7 +250,7 @@ EP_ConfirmYes:
     CALL PRINT_AT
 
     MOV  DH, 13
-    MOV  DL, 14
+    MOV  DL, 13
     LEA  SI, strByeSub
     MOV  BL, ATTR_HEADING
     CALL PRINT_AT

@@ -37,5 +37,5 @@
     strExitConfirm  DB "Are you sure you want to exit? [Y/N]: $"
     errBadExitKey   DB "Invalid input! Please press Y (Yes) or N (No).$"
     strByeTitle     DB "Thank you for using MarianBank System!$"
-    strByeSub       DB "Account: CUSTOMER (100001)  |  Session ended safely.$"
+    strByeSub       DB "Account: Henry Tero (9116969) | Session ended safely.$"
     strFooterExit   DB "Press Y to exit or N to return to the Main Menu$"

@@ -22,6 +22,7 @@
     INCLUDE src\dep_data.inc    ; Deposit screen strings
     INCLUDE src\bal_data.inc    ; Check balance screen strings
     INCLUDE src\his_data.inc    ; 10-entry circular history arrays & table hdrs
+    INCLUDE src\ani_data.inc    ; Startup ATM card-swipe intro animation data
 
 .CODE
 
@@ -37,6 +38,9 @@ MAIN PROC
     ; Initialize standard 80x25 16-color text mode (BIOS INT 10h)
     MOV  AX, 0003h
     INT  10h
+
+    ; Play startup ATM card-insertion animation (press any key to skip)
+    CALL PLAY_INTRO_ANIM
 
 MM_Redraw:
     CALL DISPLAY_MENU
@@ -114,5 +118,6 @@ MAIN ENDP
     INCLUDE src\dep_code.inc    ; DEPOSIT_MONEY
     INCLUDE src\bal_code.inc    ; CHECK_BALANCE
     INCLUDE src\his_code.inc    ; RECORD_HISTORY, DISPLAY_HISTORY
+    INCLUDE src\ani_code.inc    ; PLAY_INTRO_ANIM (ATM card swipe intro)
 
 END MAIN
