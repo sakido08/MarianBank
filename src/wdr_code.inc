@@ -111,6 +111,7 @@ WM_Process:
     CALL RECORD_HISTORY
 
     ; Display withdrawal confirmation (Yellow for withdrawal message)
+    PUSH BX                 ; Save withdrawal amount before BL is overwritten
     MOV  DH, 15
     LEA  SI, strWdrSuccess
     MOV  BL, ATTR_WITHDRAW
@@ -121,7 +122,7 @@ WM_Process:
     LEA  SI, strWdrAmtLbl
     MOV  BL, ATTR_MENU
     CALL PRINT_AT
-    MOV  AX, BX
+    POP  AX                 ; Restore original withdrawal amount into AX
     MOV  BL, ATTR_WITHDRAW
     CALL PRINT_PHP_AMT
 

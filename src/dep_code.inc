@@ -117,6 +117,7 @@ DM_Process:
     CALL RECORD_HISTORY
 
     ; Display green deposit confirmation
+    PUSH BX                 ; Save deposit amount before BL is overwritten
     MOV  DH, 15
     LEA  SI, strDepSuccess
     MOV  BL, ATTR_DEPOSIT
@@ -127,7 +128,7 @@ DM_Process:
     LEA  SI, strDepAmtLbl
     MOV  BL, ATTR_MENU
     CALL PRINT_AT
-    MOV  AX, BX
+    POP  AX                 ; Restore original deposit amount into AX
     MOV  BL, ATTR_DEPOSIT
     CALL PRINT_PHP_AMT
 
