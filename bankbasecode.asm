@@ -12,8 +12,17 @@
     DB     "Choose (1-4): $"
 
     prompt_amt  DB "Enter amount: $"
+    wd_menu     DB 0Dh,0Ah, "--- Withdraw Options ---", 0Dh,0Ah
+                DB "1. 100", 0Dh,0Ah
+                DB "2. 500", 0Dh,0Ah
+                DB "3. 1000", 0Dh,0Ah
+                DB "4. 5000", 0Dh,0Ah
+                DB "5. Custom Amount", 0Dh,0Ah
+                DB "6. Cancel", 0Dh,0Ah
+                DB "Choose (1-6): $"
     msg_dep_ok  DB "Deposited successfully.$"
     msg_wd_ok   DB "Withdrawn successfully.$"
+    msg_wd_can  DB "Withdrawal cancelled.$"
     msg_insuff  DB "Error: Insufficient balance!$"
     msg_inv_amt DB "Error: Invalid amount (enter 1 to 65535).$"
     msg_ovf     DB "Error: Balance limit (65535) exceeded!$"
@@ -28,6 +37,7 @@
     newline     DB 0Dh,0Ah, "$"
 
     balance     DW 0
+    wd_presets  DW 100, 500, 1000, 5000
     hist_count  DW 0
     hist_type   DB MAX_HIST DUP(0)   ; 'D' = Deposit, 'W' = Withdraw
     hist_amt    DW MAX_HIST DUP(0)   ; Transaction amounts
@@ -119,17 +129,51 @@ DEP_OVERFLOW:
     DO_DEPOSIT ENDP
 
     ; ----------------------------------------------------------
-    ; DO_WITHDRAW: Reads amount, checks balance, updates balance
+    ; DO_WITHDRAW: Preset menu (100/500/1000/5000), custom, cancel
     ; ----------------------------------------------------------
     DO_WITHDRAW PROC
+WD_MENU_LOOP:
+        LEA  DX, wd_menu
+        CALL PRINT_STR
+
+        MOV  AH, 01h
+        INT  21h
+        MOV  BL, AL
+        CALL PRINT_NL
+
+        CMP  BL, '1'
+        JB   WD_BAD_OPT
+        CMP  BL, '4'
+        JBE  WD_PRESET
+
+        CMP  BL, '5'
+        JE   WD_CUSTOM
+        CMP  BL, '6'
+        JE   WD_CANCEL
+
+WD_BAD_OPT:
+        LEA  DX, msg_inv_opt
+        CALL PRINT_STR
+        CALL PRINT_NL
+        JMP  WD_MENU_LOOP
+
+WD_PRESET:
+        SUB  BL, '1'             ; Convert '1'..'4' -> index 0..3
+        XOR  BH, BH
+        SHL  BX, 1               ; Word offset (0, 2, 4, 6)
+        MOV  BX, wd_presets[BX]  ; BX = preset amount
+        JMP  WD_PROCESS
+
+WD_CUSTOM:
         LEA  DX, prompt_amt
         CALL PRINT_STR
         CALL READ_NUM
         JC   WD_INVALID
         CMP  AX, 0
         JE   WD_INVALID
+        MOV  BX, AX              ; BX = custom amount
 
-        MOV  BX, AX              ; BX = withdraw amount
+WD_PROCESS:
         MOV  AX, balance
         CMP  AX, BX
         JB   WD_INSUFFICIENT
@@ -142,19 +186,25 @@ DEP_OVERFLOW:
         LEA  DX, msg_wd_ok
         CALL PRINT_STR
         CALL PRINT_NL
-        RET  
+        RET
+
+WD_CANCEL:
+        LEA  DX, msg_wd_can
+        CALL PRINT_STR
+        CALL PRINT_NL
+        RET
 
 WD_INVALID:
         LEA  DX, msg_inv_amt
         CALL PRINT_STR
         CALL PRINT_NL
-        RET  
+        RET
 
 WD_INSUFFICIENT:
         LEA  DX, msg_insuff
         CALL PRINT_STR
         CALL PRINT_NL
-        RET  
+        RET
     DO_WITHDRAW ENDP
 
     ; ----------------------------------------------------------
