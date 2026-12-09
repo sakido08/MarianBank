@@ -1,0 +1,356 @@
+.MODEL SMALL
+.STACK 100h
+
+.DATA
+    MAX_HIST EQU 20
+
+    menu_msg    DB 0Dh,0Ah, "=== BANKING SYSTEM ===", 0Dh,0Ah
+    DB     "1. Deposit", 0Dh,0Ah
+    DB     "2. Withdraw", 0Dh,0Ah
+    DB     "3. Check History", 0Dh,0Ah
+    DB     "4. Exit", 0Dh,0Ah
+    DB     "Choose (1-4): $"
+
+    prompt_amt  DB "Enter amount: $"
+    msg_dep_ok  DB "Deposited successfully.$"
+    msg_wd_ok   DB "Withdrawn successfully.$"
+    msg_insuff  DB "Error: Insufficient balance!$"
+    msg_inv_amt DB "Error: Invalid amount (enter 1 to 65535).$"
+    msg_ovf     DB "Error: Balance limit (65535) exceeded!$"
+    msg_inv_opt DB "Invalid choice. Try again.$"
+    msg_bye     DB "Thank you for banking with us!$"
+
+    msg_bal     DB "Current Balance: $"
+    msg_hist_h  DB 0Dh,0Ah, "--- Transaction History ---", 0Dh,0Ah, "$"
+    msg_no_hist DB "No transactions yet.$"
+    msg_dep_tag DB ") DEP: +$"
+    msg_wd_tag  DB ") WDR: -$"
+    newline     DB 0Dh,0Ah, "$"
+
+    balance     DW 0
+    hist_count  DW 0
+    hist_type   DB MAX_HIST DUP(0)   ; 'D' = Deposit, 'W' = Withdraw
+    hist_amt    DW MAX_HIST DUP(0)   ; Transaction amounts
+
+.CODE
+    MAIN PROC
+        MOV  AX, @DATA
+        MOV  DS, AX
+
+MENU_LOOP:
+        LEA  DX, menu_msg
+        CALL PRINT_STR
+
+        MOV  AH, 01h             ; Read single key choice
+        INT  21h
+        MOV  BL, AL
+        CALL PRINT_NL
+
+        CMP  BL, '1'
+        JE   OPT_DEPOSIT
+        CMP  BL, '2'
+        JE   OPT_WITHDRAW
+        CMP  BL, '3'
+        JE   OPT_HISTORY
+        CMP  BL, '4'
+        JE   OPT_EXIT
+
+        LEA  DX, msg_inv_opt
+        CALL PRINT_STR
+        CALL PRINT_NL
+        JMP  MENU_LOOP
+
+OPT_DEPOSIT:
+        CALL DO_DEPOSIT
+        JMP  MENU_LOOP
+
+OPT_WITHDRAW:
+        CALL DO_WITHDRAW
+        JMP  MENU_LOOP
+
+OPT_HISTORY:
+        CALL DO_HISTORY
+        JMP  MENU_LOOP
+
+OPT_EXIT:
+        LEA  DX, msg_bye
+        CALL PRINT_STR
+        CALL PRINT_NL
+        MOV  AH, 4Ch
+        INT  21h
+    MAIN ENDP
+
+    ; ----------------------------------------------------------
+    ; DO_DEPOSIT: Reads amount, checks overflow, updates balance
+    ; ----------------------------------------------------------
+    DO_DEPOSIT PROC
+        LEA  DX, prompt_amt
+        CALL PRINT_STR
+        CALL READ_NUM
+        JC   DEP_INVALID
+        CMP  AX, 0
+        JE   DEP_INVALID
+
+        MOV  BX, AX              ; BX = deposit amount
+        MOV  AX, balance
+        ADD  AX, BX
+        JC   DEP_OVERFLOW         ; Prevent 16-bit wraparound (> 65535)
+        MOV  balance, AX
+
+        MOV  AL, 'D'
+        CALL RECORD_HIST
+
+        LEA  DX, msg_dep_ok
+        CALL PRINT_STR
+        CALL PRINT_NL
+        RET  
+
+DEP_INVALID:
+        LEA  DX, msg_inv_amt
+        CALL PRINT_STR
+        CALL PRINT_NL
+        RET  
+
+DEP_OVERFLOW:
+        LEA  DX, msg_ovf
+        CALL PRINT_STR
+        CALL PRINT_NL
+        RET  
+    DO_DEPOSIT ENDP
+
+    ; ----------------------------------------------------------
+    ; DO_WITHDRAW: Reads amount, checks balance, updates balance
+    ; ----------------------------------------------------------
+    DO_WITHDRAW PROC
+        LEA  DX, prompt_amt
+        CALL PRINT_STR
+        CALL READ_NUM
+        JC   WD_INVALID
+        CMP  AX, 0
+        JE   WD_INVALID
+
+        MOV  BX, AX              ; BX = withdraw amount
+        MOV  AX, balance
+        CMP  AX, BX
+        JB   WD_INSUFFICIENT
+        SUB  AX, BX
+        MOV  balance, AX
+
+        MOV  AL, 'W'
+        CALL RECORD_HIST
+
+        LEA  DX, msg_wd_ok
+        CALL PRINT_STR
+        CALL PRINT_NL
+        RET  
+
+WD_INVALID:
+        LEA  DX, msg_inv_amt
+        CALL PRINT_STR
+        CALL PRINT_NL
+        RET  
+
+WD_INSUFFICIENT:
+        LEA  DX, msg_insuff
+        CALL PRINT_STR
+        CALL PRINT_NL
+        RET  
+    DO_WITHDRAW ENDP
+
+    ; ----------------------------------------------------------
+    ; DO_HISTORY: Shows current balance and transaction history
+    ; ----------------------------------------------------------
+    DO_HISTORY PROC
+        LEA  DX, msg_bal
+        CALL PRINT_STR
+        MOV  AX, balance
+        CALL PRINT_NUM
+        CALL PRINT_NL
+
+        LEA  DX, msg_hist_h
+        CALL PRINT_STR
+
+        MOV  CX, hist_count
+        CMP  CX, 0
+        JE   NO_HIST
+
+        XOR  SI, SI              ; SI = transaction index (0..hist_count-1)
+HIST_LOOP:
+        MOV  AX, SI
+        INC  AX
+        CALL PRINT_NUM          ; Print 1-based item number
+
+        MOV  AL, hist_type[SI]
+        CMP  AL, 'D'
+        JE   SHOW_DEP
+        LEA  DX, msg_wd_tag
+        JMP  SHOW_TAG
+SHOW_DEP:
+        LEA  DX, msg_dep_tag
+SHOW_TAG:
+        CALL PRINT_STR
+
+        MOV  DI, SI
+        SHL  DI, 1               ; Word offset = index * 2
+        MOV  AX, hist_amt[DI]
+        CALL PRINT_NUM
+        CALL PRINT_NL
+
+        INC  SI
+        LOOP HIST_LOOP
+        RET  
+
+NO_HIST:
+        LEA  DX, msg_no_hist
+        CALL PRINT_STR
+        CALL PRINT_NL
+        RET  
+    DO_HISTORY ENDP
+
+    ; ----------------------------------------------------------
+    ; RECORD_HIST: Stores AL ('D'/'W') and BX (amount)
+    ; ----------------------------------------------------------
+    RECORD_HIST PROC
+        PUSH SI
+        PUSH DI
+
+        MOV  SI, hist_count
+        CMP  SI, MAX_HIST
+        JAE  HIST_FULL
+
+        MOV  hist_type[SI], AL
+        MOV  DI, SI
+        SHL  DI, 1
+        MOV  hist_amt[DI], BX
+        INC  hist_count
+
+HIST_FULL:
+        POP  DI
+        POP  SI
+        RET  
+    RECORD_HIST ENDP
+
+    ; ----------------------------------------------------------
+    ; READ_NUM: Reads unsigned decimal (0..65535) into AX
+    ; Returns CF = 0 if valid, CF = 1 if invalid/empty/overflow
+    ; ----------------------------------------------------------
+    READ_NUM PROC
+        PUSH BX
+        PUSH CX
+        PUSH DX
+        PUSH SI
+
+        XOR  BX, BX              ; Accumulated value
+        XOR  SI, SI              ; Digit count
+
+READ_CHAR:
+        MOV  AH, 01h
+        INT  21h
+        CMP  AL, 0Dh             ; Enter pressed?
+        JE   READ_DONE
+
+        CMP  AL, '0'
+        JB   READ_BAD
+        CMP  AL, '9'
+        JA   READ_BAD
+
+        SUB  AL, '0'
+        XOR  AH, AH
+        PUSH AX                 ; Save digit
+
+        MOV  AX, BX
+        MOV  CX, 10
+        MUL  CX                  ; DX:AX = BX * 10
+        JC   READ_POP_BAD         ; Overflow if DX != 0
+
+        POP  CX                  ; Restore digit
+        ADD  AX, CX
+        JC   READ_FLUSH           ; Overflow > 65535
+
+        MOV  BX, AX
+        INC  SI
+        JMP  READ_CHAR
+
+READ_POP_BAD:
+        POP  AX                  ; Clean saved digit before flushing
+READ_BAD:
+READ_FLUSH:
+        ; Drain remaining chars until Enter
+        MOV  AH, 01h
+        INT  21h
+        CMP  AL, 0Dh
+        JNE  READ_FLUSH
+        STC  
+        JMP  READ_EXIT
+
+READ_DONE:
+        CALL PRINT_NL
+        CMP  SI, 0
+        JE   READ_EMPTY
+        MOV  AX, BX
+        CLC  
+        JMP  READ_EXIT
+
+READ_EMPTY:
+        STC  
+
+READ_EXIT:
+        POP  SI
+        POP  DX
+        POP  CX
+        POP  BX
+        RET  
+    READ_NUM ENDP
+
+    ; ----------------------------------------------------------
+    ; PRINT_NUM: Prints unsigned 16-bit integer in AX
+    ; ----------------------------------------------------------
+    PRINT_NUM PROC
+        PUSH AX
+        PUSH BX
+        PUSH CX
+        PUSH DX
+
+        XOR  CX, CX
+        MOV  BX, 10
+PN_DIV:
+        XOR  DX, DX
+        DIV  BX
+        PUSH DX
+        INC  CX
+        TEST AX, AX
+        JNZ  PN_DIV
+
+PN_OUT:
+        POP  DX
+        ADD  DL, '0'
+        MOV  AH, 02h
+        INT  21h
+        LOOP PN_OUT
+
+        POP  DX
+        POP  CX
+        POP  BX
+        POP  AX
+        RET  
+    PRINT_NUM ENDP
+
+    ; ----------------------------------------------------------
+    ; Utility print helpers
+    ; ----------------------------------------------------------
+    PRINT_STR PROC
+        MOV AH, 09h
+        INT 21h
+        RET
+    PRINT_STR ENDP
+
+    PRINT_NL PROC
+        PUSH DX
+        LEA  DX, newline
+        MOV  AH, 09h
+        INT  21h
+        POP  DX
+        RET  
+    PRINT_NL ENDP
+
+    END MAIN
