@@ -1,0 +1,25 @@
+{
+    "version": "v1",
+    "action": {
+        "copyFileAs": null,
+        "before": [
+            "mount d ${actionFolder}",
+            "mount t ${<built-in>/TASM.jsdos}",
+            "set PATH=T:\\TASM;T:\\;T:\\BIN;%PATH%",
+            "d:"
+        ],
+        "run": [
+            "tasm BANKING.ASM",
+            "if not errorlevel 1 tlink BANKING.OBJ",
+            "if not errorlevel 1 BANKING.EXE"
+        ],
+        "debug": [
+            "tasm /zi BANKING.ASM",
+            "if not errorlevel 1 tlink /v BANKING.OBJ",
+            "if not errorlevel 1 td BANKING.EXE"
+        ],
+        "open": [
+            "d:"
+        ]
+    }
+}

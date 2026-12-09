@@ -1,0 +1,6 @@
+{
+    "masmtasm.ASM.assembler": "TASM",
+    "masmtasm.ASM.emulator": "jsdos",
+    "masmtasm.ASM.mode": "workspace",
+    "masmtasm.dosbox.run": "keep"
+}

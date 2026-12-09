@@ -1,0 +1,25 @@
+# Compiled 8086 binaries & assembler artifacts
+*.OBJ
+*.obj
+*.EXE
+*.exe
+*.COM
+*.com
+*.MAP
+*.map
+*.LST
+*.lst
+*.CRF
+*.crf
+*.SYM
+*.sym
+*.TD
+*.td
+*.TR
+*.tr
+*.BAK
+*.bak
+
+# OS junk
+Thumbs.db
+.DS_Store
