@@ -1,52 +1,64 @@
-# MarianBank
+# MarianBank — 8086 Assembly Banking Management System
 
-A console-based banking system written in **8086 DOS Assembly** (`.MODEL SMALL`, `INT 21h`) compatible with **emu8086**, **TASM**, and **MASM**.
+A console-based **8086 Assembly Banking Management System** with a colored BIOS (`INT 10h`) text user interface and MS-DOS (`INT 21h`) input/output, structured into a single master `.ASM` file and modular DOS 8.3 `src\*.inc` files for seamless **MASM** and **TASM** compatibility in **DOSBox**.
 
 ## Features
 
-- **1. Deposit (`DO_DEPOSIT`)**
-  - Accepts unsigned integer amounts (`1` to `65535`).
-  - Validates numeric input and prevents 16-bit balance overflow (`> 65535`).
-  - Logs deposits (`DEP: +<amount>`) to transaction history.
+- **BIOS `INT 10h` Dashboard UI**
+  - Dark blue background (`17h`), cyan CP437 double/single-line borders (`13h`), bright white title (`1Fh`), light cyan headings (`1Bh`), bright green balances & deposits (`1Ah`), yellow withdrawals & prompts (`1Eh`), and bright red error messages (`1Ch`).
+  - Colored interactive input with Backspace editing (no black-background DOS artifacts).
+- **[1] Withdraw Money (`WITHDRAW_MONEY`)** — Validates positive whole PHP amounts, blocks withdrawals exceeding available balance, updates balance, and logs successful withdrawals.
+- **[2] Deposit Money (`DEPOSIT_MONEY`)** — Validates positive whole PHP amounts, prevents 16-bit arithmetic overflow above `PHP 65,535`, updates balance, and logs successful deposits.
+- **[3] Check Balance (`CHECK_BALANCE`)** — Displays a framed Account Summary showing Account Name (`CUSTOMER`), Account Number (`100001`), and live highlighted balance in `PHP`.
+- **[4] Transaction History (`DISPLAY_HISTORY`)** — Stores the last **10** successful transactions in a circular buffer (`txType`, `txAmount`, `txBalance`) and renders a column-aligned table showing transaction number, type, amount, and remaining balance after each transaction.
+- **[5] Exit System (`EXIT_PROGRAM`)** — Prompts for `Y`/`N` confirmation before displaying a closing screen and terminating cleanly via `INT 21h, AX=4C00h`.
 
-- **2. Withdraw (`DO_WITHDRAW`)**
-  - **Quick-select presets:** `100`, `500`, `1000`, `5000`, plus **Custom Amount** and **Cancel**.
-  - **Validation:** Enforces withdrawal limits (`100` to `10000`), multiples of `100`, and sufficient balance.
-  - **Confirmation & Cancel:** Prompts `Withdraw <amount>? (Y/N):` before deducting from balance; supports cancelling via option `6`, `Esc`, or entering `0` on custom amount.
-  - Logs withdrawals (`WDR: -<amount>`) to transaction history.
+## Project Structure
 
-- **3. Check History (`DO_HISTORY`)**
-  - Displays the current balance and a numbered list of recorded deposits and withdrawals (up to `20` entries).
+`BANKING.ASM` is the **only** file declaring `.MODEL SMALL`, `.STACK 200h`, `.DATA`, `.CODE`, `MAIN`, and `END MAIN`. All modules are pulled into the matching segment via `INCLUDE`:
 
-- **4. Exit (`OPT_EXIT`)**
-  - Terminates cleanly via DOS `INT 21h` (`AH = 4Ch`).
+```text
+MarianBank/
+├── BANKING.ASM          # Master entry point & segment includes
+├── README.md
+└── src/
+    ├── ui_data.inc      # BIOS color attributes, CP437 box codes, header/footer strings
+    ├── ui_code.inc      # CLEAR_SCREEN, DRAW_BORDER, DRAW_BOX, DISPLAY_HEADER, DISPLAY_SUCCESS, DISPLAY_ERROR
+    ├── io_data.inc      # INIT_BALANCE (PHP 10,000), account metadata, numeric buffer
+    ├── io_code.inc      # GET_NUMERIC_INPUT, PRINT_NUMBER_COL, PRINT_PHP_AMT
+    ├── mnu_data.inc     # Main menu & exit confirmation strings
+    ├── mnu_code.inc     # DISPLAY_MENU, EXIT_PROGRAM
+    ├── wdr_data.inc     # Withdraw screen strings
+    ├── wdr_code.inc     # WITHDRAW_MONEY
+    ├── dep_data.inc     # Deposit screen strings
+    ├── dep_code.inc     # DEPOSIT_MONEY
+    ├── bal_data.inc     # Check balance screen strings
+    ├── bal_code.inc     # CHECK_BALANCE
+    ├── his_data.inc     # 10-entry circular history arrays & table headers
+    └── his_code.inc     # RECORD_HISTORY, DISPLAY_HISTORY
+```
 
-## File Structure
+## How to Assemble & Run (DOSBox)
 
-- `bankbasecode.asm` — Complete 8086 assembly source code (`.DATA` and `.CODE` segments).
+Mount the `MarianBank` directory in DOSBox and run either **TASM** or **MASM**:
 
-## How to Run
+### TASM
+```bat
+tasm banking.asm
+tlink banking.obj
+banking.exe
+```
 
-### Option 1: emu8086
-1. Open `bankbasecode.asm` in **emu8086**.
-2. Click **Emulate**, then click **Run**.
+### MASM
+```bat
+masm banking.asm;
+link banking.obj;
+banking.exe
+```
 
-### Option 2: TASM / MASM (with DOSBox)
-- **TASM:**
-  ```bat
-  tasm bankbasecode.asm
-  tlink bankbasecode.obj
-  bankbasecode.exe
-  ```
-- **MASM:**
-  ```bat
-  ml bankbasecode.asm
-  bankbasecode.exe
-  ```
+## Configuration & Constraints
 
-## Constraints & Specs
-
-- **Target Architecture:** 16-bit x86 (8086 real-mode DOS)
-- **Balance Range:** `0` to `65535` (16-bit unsigned `DW`)
-- **Withdrawal Rules:** `100` min, `10000` max per transaction, multiples of `100`
-- **History Buffer:** Up to `20` transactions (`MAX_HIST EQU 20`)
+- **Target Architecture:** Intel 8086 (16-bit Real Mode, `.MODEL SMALL`)
+- **Starting Balance:** `INIT_BALANCE EQU 10000` (`PHP 10,000`) in `src\io_data.inc`
+- **Balance Range:** `PHP 0` to `PHP 65,535` (16-bit unsigned integer, whole pesos)
+- **History Capacity:** Last `10` successful transactions (`MAX_HISTORY EQU 10`)
