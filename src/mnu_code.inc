@@ -124,6 +124,16 @@ DISPLAY_MENU PROC
     MOV  BL, ATTR_MENU
     CALL PRINT_STR_CUR
 
+    ; Option [6] About MarianBank
+    MOV  DH, 17
+    MOV  DL, 8
+    LEA  SI, strOpt6Key
+    MOV  BL, ATTR_HEADING
+    CALL PRINT_AT
+    LEA  SI, strOpt6Text
+    MOV  BL, ATTR_MENU
+    CALL PRINT_STR_CUR
+
     ; --- Section 3: Borderless Peso Emblem on Right Panel ---
     MOV  CX, 8              ; 8 rows tall
     MOV  DH, 10             ; start row (clears row 9 box border)

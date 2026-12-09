@@ -26,6 +26,8 @@
     strOpt4Text     DB " TRANSACTION HISTORY$"
     strOpt5Key      DB "[5]$"
     strOpt5Text     DB " EXIT SYSTEM$"
+    strOpt6Key      DB "[6] $"
+    strOpt6Text     DB "ABOUT MARIANBANK$"
 
     strSelectOpt    DB "Select an option [1-5]: $"
     errBadMenu      DB "Invalid option! Please press a key from 1 to 5.$"

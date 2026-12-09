@@ -15,6 +15,7 @@
 .STACK 200h
 
 .DATA
+    INCLUDE src\abt_data.inc    ; About MarianBank description & ASCII art
     INCLUDE src\ui_data.inc     ; BIOS colors, CP437 box chars, headers/footers
     INCLUDE src\io_data.inc     ; Account data (PHP 10,000), numeric input buf
     INCLUDE src\mnu_data.inc    ; Main menu dashboard & exit dialog strings
@@ -24,7 +25,6 @@
     INCLUDE src\his_data.inc    ; 10-entry circular history arrays & table hdrs
     INCLUDE src\ani_data.inc    ; Startup ATM card-swipe intro animation data
     INCLUDE src\pin_data.inc    ; First-time PIN setup & 3-try masked login data
-
 .CODE
 
 ; ============================================================================
@@ -82,6 +82,8 @@ MM_Dispatch:
     JE   MM_History
     CMP  BL, '5'
     JE   MM_Exit
+    CMP  BL, '6'
+    JE   MM_About
 
     ; Show inline Bright Red error on row 19 and keep menu visible
     MOV  DH, 19
@@ -111,6 +113,10 @@ MM_Exit:
     JE   MM_Terminate
     JMP  MM_Redraw
 
+MM_About:
+    CALL ABOUT_MARIANBANK
+    JMP  MM_Redraw
+
 MM_Terminate:
     MOV  AX, 4C00h          ; DOS terminate program cleanly (exit code 0)
     INT  21h
@@ -119,6 +125,7 @@ MAIN ENDP
     ; ------------------------------------------------------------------------
     ; Modular Procedure Includes (all assembled into the same .CODE segment)
     ; ------------------------------------------------------------------------
+    INCLUDE src\abt_code.inc    ; ABOUT_MARIANBANK
     INCLUDE src\ui_code.inc     ; CLEAR_SCREEN, DRAW_BORDER, DISPLAY_HEADER, etc.
     INCLUDE src\io_code.inc     ; GET_NUMERIC_INPUT, PRINT_NUMBER_COL, PRINT_PHP_AMT
     INCLUDE src\mnu_code.inc    ; DISPLAY_MENU, EXIT_PROGRAM
