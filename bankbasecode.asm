@@ -10,6 +10,36 @@
     DEP_MAX_AMT EQU 50000
     ACCT_COUNT  EQU 3
 
+    ; --- ATM 80x25 Text-Mode Color Attributes (BG << 4 | FG) ---
+    ATTR_MAIN    EQU 1Fh     ; Bright White on Deep Navy
+    ATTR_MUTED   EQU 17h     ; Light Gray on Deep Navy
+    ATTR_TEAL    EQU 1Bh     ; Light Cyan (Teal) on Deep Navy
+    ATTR_BORDER  EQU 13h     ; Cyan border on Deep Navy
+    ATTR_GOLD    EQU 1Eh     ; Warm Gold on Deep Navy
+    ATTR_GREEN   EQU 1Ah     ; Emerald Green on Deep Navy
+    ATTR_RED     EQU 1Ch     ; Muted Red on Deep Navy
+    ATTR_SEL     EQU 3Fh     ; Bright White on Teal (Selected Menu Item)
+    ATTR_OK_BAN  EQU 2Fh     ; Bright White on Emerald Green Banner
+    ATTR_ERR_BAN EQU 4Fh     ; Bright White on Muted Red Banner
+    ATTR_CAN_BAN EQU 6Fh     ; Bright White on Gold/Amber Banner
+
+    ; --- CP437 Box-Drawing Characters ---
+    CH_TL        EQU 0C9h    ; Double top-left
+    CH_TR        EQU 0BBh    ; Double top-right
+    CH_BL        EQU 0C8h    ; Double bottom-left
+    CH_BR        EQU 0BCh    ; Double bottom-right
+    CH_H         EQU 0CDh    ; Double horizontal
+    CH_V         EQU 0BAh    ; Double vertical
+    CH_ML        EQU 0CCh    ; Double left T-junction
+    CH_MR        EQU 0B9h    ; Double right T-junction
+    CH_STL       EQU 0DAh    ; Single top-left
+    CH_STR       EQU 0BFh    ; Single top-right
+    CH_SBL       EQU 0C0h    ; Single bottom-left
+    CH_SBR       EQU 0D9h    ; Single bottom-right
+    CH_SH        EQU 0C4h    ; Single horizontal
+    CH_SV        EQU 0B3h    ; Single vertical
+    CH_PTR       EQU 10h     ; Right-pointing triangle selector
+
     menu_msg    DB 0Dh,0Ah, "=== BANKING SYSTEM ===", 0Dh,0Ah
     DB     "1. Deposit", 0Dh,0Ah
     DB     "2. Withdraw", 0Dh,0Ah
@@ -102,50 +132,146 @@
                   DB "3. Exit", 0Dh,0Ah
                   DB "Choose (1-3): $"
 
+    ; --- Modern ATM Interface Strings & State ---
+    ui_logo       DB "[MB] MARIAN BANK$"
+    ui_tagline    DB "YOUR TRUSTED BANKING PARTNER$"
+    ui_service    DB "ATM BANKING SERVICES$"
+    ui_footer     DB "[UP/DN or 1-6] Navigate   [ENTER] Select   [ESC] Cancel / Return$"
+    ui_sub_foot   DB "[ENTER] Confirm   [ESC] Cancel / Return to Main Menu$"
+    ui_welcome    DB "WELCOME TO MARIAN BANK ATM$"
+    ui_instruct   DB "Please select a banking service below:$"
+    ui_press_key  DB "Press any key to return to the Main Menu...$"
+
+    ui_menu_0     DB "  1. Balance Inquiry                  $"
+    ui_menu_1     DB "  2. Cash Deposit                     $"
+    ui_menu_2     DB "  3. Cash Withdrawal                  $"
+    ui_menu_3     DB "  4. Fund Transfer                    $"
+    ui_menu_4     DB "  5. Transaction History              $"
+    ui_menu_5     DB "  6. Exit                             $"
+    ui_menu_ptrs  DW OFFSET ui_menu_0, OFFSET ui_menu_1, OFFSET ui_menu_2
+                  DW OFFSET ui_menu_3, OFFSET ui_menu_4, OFFSET ui_menu_5
+    ui_sel_idx    DB 0       ; Currently highlighted main menu row (0..5)
+
+    ui_res_ok     DB "          TRANSACTION SUCCESSFUL          $"
+    ui_res_fail   DB "            TRANSACTION FAILED            $"
+    ui_res_can    DB "          TRANSACTION CANCELLED           $"
+    ui_can_note   DB "No changes were made to your account.$"
+
+    ui_ttl_bal    DB "BALANCE INQUIRY$"
+    ui_ttl_dep    DB "CASH DEPOSIT$"
+    ui_ttl_wd     DB "CASH WITHDRAWAL$"
+    ui_ttl_trf    DB "FUND TRANSFER$"
+    ui_ttl_hist   DB "TRANSACTION HISTORY$"
+    ui_ttl_exit   DB "SESSION ENDED$"
+
+    ui_acct_stat  DB "Account Status : ACTIVE$"
+    ui_trf_src    DB "Source Account Number      : $"
+    ui_trf_dst    DB "Destination Account Number : $"
+    ui_trf_amt    DB "Transfer Amount (1-50000)  : $"
+    ui_trf_same   DB "Error: Source and destination cannot be the same.$"
+    ui_trf_conf   DB "Confirm fund transfer? (Y/N): $"
+    ui_trf_done   DB "Transfer completed successfully.$"
+    ui_hist_col   DB "NO.   TYPE      AMOUNT$"
+
+    trf_src_idx   DW 0
+    trf_dst_idx   DW 0
+    trf_src_num   DW 0
+    trf_dst_num   DW 0
+    trf_amt       DW 0
+
 .CODE
     MAIN PROC
         MOV  AX, @DATA
         MOV  DS, AX
 
 MENU_LOOP:
-        LEA  DX, menu_msg
-        CALL PRINT_STR
+        CALL DrawScreenShell
+        CALL DisplayMenu         ; Returns AL = 0..5 (selected option)
 
-        MOV  AH, 01h             ; Read single key choice
-        INT  21h
-        MOV  BL, AL
-        CALL PRINT_NL
-
-        CMP  BL, '1'
+        CMP  AL, 0
+        JE   OPT_BAL_INQ
+        CMP  AL, 1
         JE   OPT_DEPOSIT
-        CMP  BL, '2'
+        CMP  AL, 2
         JE   OPT_WITHDRAW
-        CMP  BL, '3'
+        CMP  AL, 3
+        JE   OPT_TRANSFER
+        CMP  AL, 4
         JE   OPT_HISTORY
-        CMP  BL, '4'
-        JE   OPT_EXIT
+        JMP  OPT_EXIT
 
-        LEA  DX, msg_inv_opt
-        CALL PRINT_STR
-        CALL PRINT_NL
+OPT_BAL_INQ:
+        CALL DO_BAL_INQ
         JMP  MENU_LOOP
 
 OPT_DEPOSIT:
+        CALL DrawScreenShell
+        MOV  DH, 5
+        MOV  DL, 34
+        MOV  BL, ATTR_TEAL
+        LEA  SI, ui_ttl_dep
+        CALL PrintColorStr
+        MOV  DH, 7
+        MOV  DL, 4
+        CALL SetCursor
         CALL DO_DEPOSIT
         JMP  MENU_LOOP
 
 OPT_WITHDRAW:
+        CALL DrawScreenShell
+        MOV  DH, 5
+        MOV  DL, 32
+        MOV  BL, ATTR_TEAL
+        LEA  SI, ui_ttl_wd
+        CALL PrintColorStr
+        MOV  DH, 7
+        MOV  DL, 4
+        CALL SetCursor
         CALL DO_WITHDRAW
+        CALL WaitKey
+        JMP  MENU_LOOP
+
+OPT_TRANSFER:
+        CALL DO_TRANSFER
         JMP  MENU_LOOP
 
 OPT_HISTORY:
+        CALL DrawScreenShell
+        MOV  DH, 5
+        MOV  DL, 30
+        MOV  BL, ATTR_TEAL
+        LEA  SI, ui_ttl_hist
+        CALL PrintColorStr
+        MOV  DH, 7
+        MOV  DL, 4
+        CALL SetCursor
         CALL DO_HISTORY
+        CALL WaitKey
         JMP  MENU_LOOP
 
 OPT_EXIT:
-        LEA  DX, msg_bye
-        CALL PRINT_STR
-        CALL PRINT_NL
+        CALL DrawScreenShell
+        MOV  DH, 5
+        MOV  DL, 33
+        MOV  BL, ATTR_GOLD
+        LEA  SI, ui_ttl_exit
+        CALL PrintColorStr
+        MOV  DH, 10
+        MOV  DL, 18
+        MOV  CH, 10
+        MOV  CL, 18
+        MOV  AL, 14
+        MOV  AH, 61
+        MOV  BL, ATTR_BORDER
+        CALL DrawBox
+        MOV  DH, 12
+        MOV  DL, 25
+        MOV  BL, ATTR_GREEN
+        LEA  SI, msg_bye
+        CALL PrintColorStr
+        MOV  DH, 24
+        MOV  DL, 0
+        CALL SetCursor
         MOV  AH, 4Ch
         INT  21h
     MAIN ENDP
@@ -155,6 +281,16 @@ OPT_EXIT:
     ; ----------------------------------------------------------
     DO_DEPOSIT PROC
 DEP_START:
+        CALL DrawScreenShell
+        MOV  DH, 5
+        MOV  DL, 34
+        MOV  BL, ATTR_TEAL
+        LEA  SI, ui_ttl_dep
+        CALL PrintColorStr
+        MOV  DH, 7
+        MOV  DL, 4
+        CALL SetCursor
+
         LEA  DX, dep_hdr
         CALL PRINT_STR
 
@@ -946,5 +1082,840 @@ PN_OUT:
         POP  DX
         RET  
     PRINT_NL ENDP
+
+    ; ==========================================================
+    ; MODERN ATM UI & NAVIGATION PROCEDURES (80x25 INT 10h)
+    ; ==========================================================
+
+    ; ----------------------------------------------------------
+    ; ClearScreen: Fills 80x25 screen with Deep Navy (ATTR_MAIN)
+    ; ----------------------------------------------------------
+    ClearScreen PROC
+        PUSH AX
+        PUSH BX
+        PUSH CX
+        PUSH DX
+
+        MOV  AX, 0600h
+        MOV  BH, ATTR_MAIN
+        XOR  CX, CX              ; Top-left (0, 0)
+        MOV  DX, 184Fh           ; Bottom-right (24, 79)
+        INT  10h
+
+        XOR  DX, DX
+        CALL SetCursor
+
+        POP  DX
+        POP  CX
+        POP  BX
+        POP  AX
+        RET
+    ClearScreen ENDP
+
+    ; ----------------------------------------------------------
+    ; SetCursor: Positions BIOS cursor at DH=row, DL=col
+    ; ----------------------------------------------------------
+    SetCursor PROC
+        PUSH AX
+        PUSH BX
+
+        MOV  AH, 02h
+        XOR  BH, BH
+        INT  10h
+
+        POP  BX
+        POP  AX
+        RET
+    SetCursor ENDP
+
+    ; ----------------------------------------------------------
+    ; DrawRepeatChar: Draws CX copies of AL with attr BL at (DH,DL)
+    ; ----------------------------------------------------------
+    DrawRepeatChar PROC
+        PUSH AX
+        PUSH BX
+        PUSH CX
+
+        CALL SetCursor
+        MOV  AH, 09h
+        XOR  BH, BH
+        INT  10h
+
+        POP  CX
+        POP  BX
+        POP  AX
+        RET
+    DrawRepeatChar ENDP
+
+    ; ----------------------------------------------------------
+    ; PrintColorStr: Prints '$'-terminated string at SI
+    ; Input: DH=row, DL=col, BL=attribute, SI=string offset
+    ; ----------------------------------------------------------
+    PrintColorStr PROC
+        PUSH AX
+        PUSH BX
+        PUSH CX
+        PUSH DX
+        PUSH SI
+
+PCS_LOOP:
+        MOV  AL, [SI]
+        CMP  AL, '$'
+        JE   PCS_DONE
+
+        CALL SetCursor
+        MOV  AH, 09h
+        XOR  BH, BH
+        MOV  CX, 1
+        INT  10h
+
+        INC  SI
+        INC  DL
+        JMP  PCS_LOOP
+
+PCS_DONE:
+        POP  SI
+        POP  DX
+        POP  CX
+        POP  BX
+        POP  AX
+        RET
+    PrintColorStr ENDP
+
+    ; ----------------------------------------------------------
+    ; DisplayMessage: Wrapper for PrintColorStr (SI, DH, DL, BL)
+    ; ----------------------------------------------------------
+    DisplayMessage PROC
+        CALL PrintColorStr
+        RET
+    DisplayMessage ENDP
+
+    ; ----------------------------------------------------------
+    ; DrawBox: Draws a single-line CP437 box
+    ; Input: CH=top, CL=left, AL=bottom, AH=right, BL=attr
+    ; ----------------------------------------------------------
+    DrawBox PROC
+        PUSH AX
+        PUSH BX
+        PUSH CX
+        PUSH DX
+        PUSH SI
+        PUSH DI
+
+        MOV  SI, CX              ; SI: high=top, low=left
+        MOV  DI, AX              ; DI: high=right, low=bottom
+
+        ; Top border
+        MOV  DX, SI
+        MOV  AL, CH_STL
+        MOV  CX, 1
+        CALL DrawRepeatChar
+
+        INC  DL
+        MOV  AX, DI
+        MOV  CL, AH              ; right col
+        XOR  CH, CH
+        MOV  AX, SI
+        XOR  AH, AH              ; left col
+        SUB  CX, AX
+        DEC  CX                  ; inner width
+        MOV  AL, CH_SH
+        CALL DrawRepeatChar
+
+        MOV  DX, SI
+        MOV  AX, DI
+        MOV  DL, AH              ; right col
+        MOV  AL, CH_STR
+        MOV  CX, 1
+        CALL DrawRepeatChar
+
+        ; Side vertical borders
+        MOV  AX, SI
+        MOV  DH, AH
+        INC  DH                  ; row = top + 1
+DB_SIDES:
+        MOV  AX, DI
+        CMP  DH, AL              ; reached bottom row?
+        JAE  DB_BOTTOM
+
+        MOV  AX, SI
+        MOV  DL, AL              ; left col
+        MOV  AL, CH_SV
+        MOV  CX, 1
+        CALL DrawRepeatChar
+
+        MOV  AX, DI
+        MOV  DL, AH              ; right col
+        MOV  AL, CH_SV
+        MOV  CX, 1
+        CALL DrawRepeatChar
+
+        INC  DH
+        JMP  DB_SIDES
+
+DB_BOTTOM:
+        MOV  AX, DI
+        MOV  DH, AL              ; bottom row
+        MOV  AX, SI
+        MOV  DL, AL              ; left col
+        MOV  AL, CH_SBL
+        MOV  CX, 1
+        CALL DrawRepeatChar
+
+        INC  DL
+        MOV  AX, DI
+        MOV  CL, AH
+        XOR  CH, CH
+        MOV  AX, SI
+        XOR  AH, AH
+        SUB  CX, AX
+        DEC  CX
+        MOV  AL, CH_SH
+        CALL DrawRepeatChar
+
+        MOV  AX, DI
+        MOV  DH, AL
+        MOV  DL, AH
+        MOV  AL, CH_SBR
+        MOV  CX, 1
+        CALL DrawRepeatChar
+
+        POP  DI
+        POP  SI
+        POP  DX
+        POP  CX
+        POP  BX
+        POP  AX
+        RET
+    DrawBox ENDP
+
+    ; ----------------------------------------------------------
+    ; DrawMainBorder: Draws 80x25 double-line ATM outer frame
+    ; ----------------------------------------------------------
+    DrawMainBorder PROC
+        PUSH AX
+        PUSH BX
+        PUSH CX
+        PUSH DX
+
+        MOV  BL, ATTR_BORDER
+
+        ; Row 0: Top border
+        MOV  DH, 0
+        MOV  DL, 0
+        MOV  AL, CH_TL
+        MOV  CX, 1
+        CALL DrawRepeatChar
+        MOV  DL, 1
+        MOV  AL, CH_H
+        MOV  CX, 78
+        CALL DrawRepeatChar
+        MOV  DL, 79
+        MOV  AL, CH_TR
+        MOV  CX, 1
+        CALL DrawRepeatChar
+
+        ; Rows 1..23: Left & Right walls
+        MOV  DH, 1
+DMB_WALLS:
+        MOV  DL, 0
+        MOV  AL, CH_V
+        MOV  CX, 1
+        CALL DrawRepeatChar
+        MOV  DL, 79
+        MOV  AL, CH_V
+        MOV  CX, 1
+        CALL DrawRepeatChar
+        INC  DH
+        CMP  DH, 24
+        JB   DMB_WALLS
+
+        ; Row 3: Header divider
+        MOV  DH, 3
+        MOV  DL, 0
+        MOV  AL, CH_ML
+        MOV  CX, 1
+        CALL DrawRepeatChar
+        MOV  DL, 1
+        MOV  AL, CH_H
+        MOV  CX, 78
+        CALL DrawRepeatChar
+        MOV  DL, 79
+        MOV  AL, CH_MR
+        MOV  CX, 1
+        CALL DrawRepeatChar
+
+        ; Row 22: Footer divider
+        MOV  DH, 22
+        MOV  DL, 0
+        MOV  AL, CH_ML
+        MOV  CX, 1
+        CALL DrawRepeatChar
+        MOV  DL, 1
+        MOV  AL, CH_H
+        MOV  CX, 78
+        CALL DrawRepeatChar
+        MOV  DL, 79
+        MOV  AL, CH_MR
+        MOV  CX, 1
+        CALL DrawRepeatChar
+
+        ; Row 24: Bottom border
+        MOV  DH, 24
+        MOV  DL, 0
+        MOV  AL, CH_BL
+        MOV  CX, 1
+        CALL DrawRepeatChar
+        MOV  DL, 1
+        MOV  AL, CH_H
+        MOV  CX, 78
+        CALL DrawRepeatChar
+        MOV  DL, 79
+        MOV  AL, CH_BR
+        MOV  CX, 1
+        CALL DrawRepeatChar
+
+        POP  DX
+        POP  CX
+        POP  BX
+        POP  AX
+        RET
+    DrawMainBorder ENDP
+
+    ; ----------------------------------------------------------
+    ; DrawHeader: Renders MARIAN BANK branding in rows 1-2
+    ; ----------------------------------------------------------
+    DrawHeader PROC
+        PUSH BX
+        PUSH DX
+        PUSH SI
+
+        MOV  DH, 1
+        MOV  DL, 3
+        MOV  BL, ATTR_GOLD
+        LEA  SI, ui_logo
+        CALL PrintColorStr
+
+        MOV  DH, 1
+        MOV  DL, 57
+        MOV  BL, ATTR_TEAL
+        LEA  SI, ui_service
+        CALL PrintColorStr
+
+        MOV  DH, 2
+        MOV  DL, 8
+        MOV  BL, ATTR_MUTED
+        LEA  SI, ui_tagline
+        CALL PrintColorStr
+
+        POP  SI
+        POP  DX
+        POP  BX
+        RET
+    DrawHeader ENDP
+
+    ; ----------------------------------------------------------
+    ; DrawFooter: Renders navigation hints in row 23
+    ; ----------------------------------------------------------
+    DrawFooter PROC
+        PUSH BX
+        PUSH DX
+        PUSH SI
+
+        MOV  DH, 23
+        MOV  DL, 6
+        MOV  BL, ATTR_MUTED
+        LEA  SI, ui_footer
+        CALL PrintColorStr
+
+        POP  SI
+        POP  DX
+        POP  BX
+        RET
+    DrawFooter ENDP
+
+    ; ----------------------------------------------------------
+    ; DrawScreenShell: Clears screen and draws frame, header, footer
+    ; ----------------------------------------------------------
+    DrawScreenShell PROC
+        CALL ClearScreen
+        CALL DrawMainBorder
+        CALL DrawHeader
+        CALL DrawFooter
+        RET
+    DrawScreenShell ENDP
+
+    ; ----------------------------------------------------------
+    ; HighlightSelection: Renders 6 menu items with active highlight
+    ; ----------------------------------------------------------
+    HighlightSelection PROC
+        PUSH AX
+        PUSH BX
+        PUSH CX
+        PUSH DX
+        PUSH SI
+
+        XOR  CX, CX              ; Index 0..5
+HS_LOOP:
+        MOV  DH, 10
+        ADD  DH, CL              ; Row = 10 + index
+        MOV  DL, 19
+
+        CMP  CL, ui_sel_idx
+        JE   HS_ACTIVE
+
+        ; Unselected item
+        MOV  BL, ATTR_MAIN
+        MOV  AL, ' '
+        PUSH CX
+        MOV  CX, 1
+        CALL DrawRepeatChar
+        POP  CX
+        JMP  HS_TEXT
+
+HS_ACTIVE:
+        ; Selected item (Teal bar + pointer)
+        MOV  BL, ATTR_SEL
+        MOV  AL, CH_PTR
+        PUSH CX
+        MOV  CX, 1
+        CALL DrawRepeatChar
+        POP  CX
+
+HS_TEXT:
+        INC  DL
+        MOV  BX, CX
+        SHL  BX, 1
+        MOV  SI, ui_menu_ptrs[BX]
+
+        CMP  CL, ui_sel_idx
+        JE   HS_SEL_ATTR
+        MOV  BL, ATTR_MAIN
+        JMP  HS_PRINT
+HS_SEL_ATTR:
+        MOV  BL, ATTR_SEL
+HS_PRINT:
+        CALL PrintColorStr
+
+        INC  CX
+        CMP  CX, 6
+        JB   HS_LOOP
+
+        POP  SI
+        POP  DX
+        POP  CX
+        POP  BX
+        POP  AX
+        RET
+    HighlightSelection ENDP
+
+    ; ----------------------------------------------------------
+    ; DisplayMenu: Shows main ATM menu and reads Up/Down/1-6/Enter/Esc
+    ; Output: AL = selected index (0..5)
+    ; ----------------------------------------------------------
+    DisplayMenu PROC
+        PUSH BX
+        PUSH CX
+        PUSH DX
+        PUSH SI
+
+        MOV  DH, 5
+        MOV  DL, 27
+        MOV  BL, ATTR_GOLD
+        LEA  SI, ui_welcome
+        CALL PrintColorStr
+
+        MOV  CH, 7
+        MOV  CL, 16
+        MOV  AL, 17
+        MOV  AH, 63
+        MOV  BL, ATTR_BORDER
+        CALL DrawBox
+
+        MOV  DH, 8
+        MOV  DL, 21
+        MOV  BL, ATTR_TEAL
+        LEA  SI, ui_instruct
+        CALL PrintColorStr
+
+DM_REDRAW:
+        CALL HighlightSelection
+
+DM_WAIT:
+        MOV  AH, 00h             ; BIOS wait for key
+        INT  16h
+
+        CMP  AH, 48h             ; Up Arrow
+        JE   DM_UP
+        CMP  AH, 50h             ; Down Arrow
+        JE   DM_DOWN
+        CMP  AL, 0Dh             ; Enter
+        JE   DM_ENTER
+        CMP  AL, 1Bh             ; Esc -> Exit (index 5)
+        JE   DM_ESC
+
+        CMP  AL, '1'
+        JB   DM_WAIT
+        CMP  AL, '6'
+        JA   DM_WAIT
+
+        SUB  AL, '1'
+        MOV  ui_sel_idx, AL
+        CALL HighlightSelection
+        JMP  DM_DONE
+
+DM_UP:
+        MOV  AL, ui_sel_idx
+        CMP  AL, 0
+        JE   DM_WRAP_BOT
+        DEC  AL
+        MOV  ui_sel_idx, AL
+        JMP  DM_REDRAW
+DM_WRAP_BOT:
+        MOV  ui_sel_idx, 5
+        JMP  DM_REDRAW
+
+DM_DOWN:
+        MOV  AL, ui_sel_idx
+        CMP  AL, 5
+        JE   DM_WRAP_TOP
+        INC  AL
+        MOV  ui_sel_idx, AL
+        JMP  DM_REDRAW
+DM_WRAP_TOP:
+        MOV  ui_sel_idx, 0
+        JMP  DM_REDRAW
+
+DM_ESC:
+        MOV  AL, 5
+        JMP  DM_DONE
+
+DM_ENTER:
+        MOV  AL, ui_sel_idx
+
+DM_DONE:
+        POP  SI
+        POP  DX
+        POP  CX
+        POP  BX
+        RET
+    DisplayMenu ENDP
+
+    ; ----------------------------------------------------------
+    ; DisplayAccountInfo: Renders bordered account info card
+    ; Uses dep_acct_num, dep_acct_idx, dep_prev_bal
+    ; ----------------------------------------------------------
+    DisplayAccountInfo PROC
+        PUSH AX
+        PUSH BX
+        PUSH CX
+        PUSH DX
+        PUSH SI
+
+        MOV  CH, 7
+        MOV  CL, 14
+        MOV  AL, 13
+        MOV  AH, 65
+        MOV  BL, ATTR_BORDER
+        CALL DrawBox
+
+        MOV  DH, 8
+        MOV  DL, 17
+        MOV  BL, ATTR_TEAL
+        LEA  SI, lbl_acct_no
+        CALL PrintColorStr
+        MOV  DH, 8
+        MOV  DL, 34
+        CALL SetCursor
+        MOV  AX, dep_acct_num
+        CALL PRINT_NUM
+
+        MOV  DH, 9
+        MOV  DL, 17
+        MOV  BL, ATTR_TEAL
+        LEA  SI, lbl_acct_name
+        CALL PrintColorStr
+        MOV  BX, dep_acct_idx
+        SHL  BX, 1
+        MOV  SI, acct_names[BX]
+        MOV  DH, 9
+        MOV  DL, 34
+        MOV  BL, ATTR_MAIN
+        CALL PrintColorStr
+
+        MOV  DH, 10
+        MOV  DL, 17
+        MOV  BL, ATTR_TEAL
+        LEA  SI, lbl_cur_bal
+        CALL PrintColorStr
+        MOV  DH, 10
+        MOV  DL, 34
+        CALL SetCursor
+        MOV  AX, dep_prev_bal
+        CALL PRINT_NUM
+
+        MOV  DH, 11
+        MOV  DL, 17
+        MOV  BL, ATTR_GREEN
+        LEA  SI, ui_acct_stat
+        CALL PrintColorStr
+
+        POP  SI
+        POP  DX
+        POP  CX
+        POP  BX
+        POP  AX
+        RET
+    DisplayAccountInfo ENDP
+
+    ; ----------------------------------------------------------
+    ; DisplayTransactionResult: Shows colored status banner
+    ; Input: AL=0 (Success), 1 (Failed), 2 (Cancelled)
+    ;        SI=detail message '$'-string
+    ; ----------------------------------------------------------
+    DisplayTransactionResult PROC
+        PUSH AX
+        PUSH BX
+        PUSH DX
+        PUSH SI
+
+        CMP  AL, 0
+        JE   DTR_OK
+        CMP  AL, 1
+        JE   DTR_FAIL
+
+        MOV  BL, ATTR_CAN_BAN
+        PUSH SI
+        LEA  SI, ui_res_can
+        JMP  DTR_BANNER
+DTR_OK:
+        MOV  BL, ATTR_OK_BAN
+        PUSH SI
+        LEA  SI, ui_res_ok
+        JMP  DTR_BANNER
+DTR_FAIL:
+        MOV  BL, ATTR_ERR_BAN
+        PUSH SI
+        LEA  SI, ui_res_fail
+
+DTR_BANNER:
+        MOV  DH, 8
+        MOV  DL, 19
+        CALL PrintColorStr
+
+        POP  SI
+        MOV  DH, 10
+        MOV  DL, 19
+        MOV  BL, ATTR_MAIN
+        CALL PrintColorStr
+
+        POP  SI
+        POP  DX
+        POP  BX
+        POP  AX
+        RET
+    DisplayTransactionResult ENDP
+
+    ; ----------------------------------------------------------
+    ; WaitKey: Prompts and waits for any key press
+    ; ----------------------------------------------------------
+    WaitKey PROC
+        PUSH AX
+        PUSH BX
+        PUSH DX
+        PUSH SI
+
+        MOV  DH, 20
+        MOV  DL, 18
+        MOV  BL, ATTR_GOLD
+        LEA  SI, ui_press_key
+        CALL PrintColorStr
+
+        MOV  AH, 00h
+        INT  16h
+
+        POP  SI
+        POP  DX
+        POP  BX
+        POP  AX
+        RET
+    WaitKey ENDP
+
+    ; ----------------------------------------------------------
+    ; DO_BAL_INQ: Balance Inquiry screen
+    ; ----------------------------------------------------------
+    DO_BAL_INQ PROC
+        CALL DrawScreenShell
+        MOV  DH, 5
+        MOV  DL, 32
+        MOV  BL, ATTR_TEAL
+        LEA  SI, ui_ttl_bal
+        CALL PrintColorStr
+
+        MOV  DH, 7
+        MOV  DL, 14
+        CALL SetCursor
+        CALL DEP_VALIDATE_ACCT
+        JC   DBI_END
+
+        CALL ClearScreen
+        CALL DrawMainBorder
+        CALL DrawHeader
+        CALL DrawFooter
+        MOV  DH, 5
+        MOV  DL, 32
+        MOV  BL, ATTR_TEAL
+        LEA  SI, ui_ttl_bal
+        CALL PrintColorStr
+        CALL DisplayAccountInfo
+
+DBI_END:
+        CALL WaitKey
+        RET
+    DO_BAL_INQ ENDP
+
+    ; ----------------------------------------------------------
+    ; DO_TRANSFER: Fund Transfer between two active accounts
+    ; ----------------------------------------------------------
+    DO_TRANSFER PROC
+        CALL DrawScreenShell
+        MOV  DH, 5
+        MOV  DL, 33
+        MOV  BL, ATTR_TEAL
+        LEA  SI, ui_ttl_trf
+        CALL PrintColorStr
+
+        ; Source account
+        MOV  DH, 7
+        MOV  DL, 10
+        CALL SetCursor
+        LEA  DX, ui_trf_src
+        CALL PRINT_STR
+        CALL DEP_VALIDATE_ACCT
+        JNC  DTR_SRC_OK
+        JMP  DTR_WAIT
+DTR_SRC_OK:
+        MOV  AX, dep_acct_idx
+        MOV  trf_src_idx, AX
+        MOV  AX, dep_acct_num
+        MOV  trf_src_num, AX
+
+        ; Destination account
+        MOV  DH, 9
+        MOV  DL, 10
+        CALL SetCursor
+        LEA  DX, ui_trf_dst
+        CALL PRINT_STR
+        CALL DEP_VALIDATE_ACCT
+        JNC  DTR_DST_OK
+        JMP  DTR_WAIT
+DTR_DST_OK:
+        MOV  AX, dep_acct_idx
+        MOV  trf_dst_idx, AX
+        MOV  AX, dep_acct_num
+        MOV  trf_dst_num, AX
+
+        CMP  AX, trf_src_num
+        JNE  DTR_AMT
+        MOV  AL, 1
+        LEA  SI, ui_trf_same
+        CALL DisplayTransactionResult
+        JMP  DTR_WAIT
+
+DTR_AMT:
+        MOV  DH, 11
+        MOV  DL, 10
+        CALL SetCursor
+        LEA  DX, ui_trf_amt
+        CALL PRINT_STR
+        CALL READ_NUM
+        JC   DTR_BAD_JMP
+        CMP  AX, 1
+        JB   DTR_BAD_JMP
+        CMP  AX, DEP_MAX_AMT
+        JA   DTR_BAD_JMP
+        JMP  DTR_AMT_OK
+DTR_BAD_JMP:
+        JMP  DTR_BAD_AMT
+DTR_AMT_OK:
+        MOV  trf_amt, AX
+
+        ; Check source balance
+        MOV  BX, trf_src_idx
+        SHL  BX, 1
+        MOV  AX, acct_bals[BX]
+        CMP  AX, trf_amt
+        JB   DTR_INSUFF
+
+        ; Check destination overflow
+        MOV  BX, trf_dst_idx
+        SHL  BX, 1
+        MOV  AX, acct_bals[BX]
+        ADD  AX, trf_amt
+        JC   DTR_OVF
+
+        ; Confirm transfer
+        MOV  DH, 13
+        MOV  DL, 10
+        CALL SetCursor
+        LEA  DX, ui_trf_conf
+        CALL PRINT_STR
+        MOV  AH, 01h
+        INT  21h
+        CMP  AL, 'Y'
+        JE   DTR_EXEC
+        CMP  AL, 'y'
+        JE   DTR_EXEC
+
+        MOV  AL, 2
+        LEA  SI, ui_can_note
+        CALL DisplayTransactionResult
+        JMP  DTR_WAIT
+
+DTR_EXEC:
+        MOV  BX, trf_src_idx
+        SHL  BX, 1
+        MOV  AX, acct_bals[BX]
+        SUB  AX, trf_amt
+        MOV  acct_bals[BX], AX
+        MOV  balance, AX
+
+        MOV  BX, trf_dst_idx
+        SHL  BX, 1
+        MOV  AX, acct_bals[BX]
+        ADD  AX, trf_amt
+        MOV  acct_bals[BX], AX
+
+        MOV  AL, 'W'
+        MOV  BX, trf_amt
+        CALL RECORD_HIST
+
+        CALL DrawScreenShell
+        MOV  AL, 0
+        LEA  SI, ui_trf_done
+        CALL DisplayTransactionResult
+        JMP  DTR_WAIT
+
+DTR_BAD_AMT:
+        MOV  AL, 1
+        LEA  SI, msg_dep_rng
+        CALL DisplayTransactionResult
+        JMP  DTR_WAIT
+
+DTR_INSUFF:
+        MOV  AL, 1
+        LEA  SI, msg_insuff
+        CALL DisplayTransactionResult
+        JMP  DTR_WAIT
+
+DTR_OVF:
+        MOV  AL, 1
+        LEA  SI, msg_ovf
+        CALL DisplayTransactionResult
+
+DTR_WAIT:
+        CALL WaitKey
+        RET
+    DO_TRANSFER ENDP
 
     END MAIN
