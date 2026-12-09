@@ -2,7 +2,10 @@
 .STACK 100h
 
 .DATA
-    MAX_HIST EQU 20
+    MAX_HIST   EQU 20
+    WD_MIN_AMT EQU 100
+    WD_MAX_AMT EQU 10000
+    WD_DENOM   EQU 100
 
     menu_msg    DB 0Dh,0Ah, "=== BANKING SYSTEM ===", 0Dh,0Ah
     DB     "1. Deposit", 0Dh,0Ah
@@ -23,6 +26,8 @@
     msg_dep_ok  DB "Deposited successfully.$"
     msg_wd_ok   DB "Withdrawn successfully.$"
     msg_wd_can  DB "Withdrawal cancelled.$"
+    msg_wd_rng  DB "Error: Withdraw amount must be 100 to 10000.$"
+    msg_wd_mult DB "Error: Amount must be a multiple of 100.$"
     msg_insuff  DB "Error: Insufficient balance!$"
     msg_inv_amt DB "Error: Invalid amount (enter 1 to 65535).$"
     msg_ovf     DB "Error: Balance limit (65535) exceeded!$"
@@ -130,6 +135,7 @@ DEP_OVERFLOW:
 
     ; ----------------------------------------------------------
     ; DO_WITHDRAW: Preset menu (100/500/1000/5000), custom, cancel
+    ; Enforces min/max (100..10000) and multiples of 100
     ; ----------------------------------------------------------
     DO_WITHDRAW PROC
 WD_MENU_LOOP:
@@ -169,11 +175,21 @@ WD_CUSTOM:
         CALL PRINT_STR
         CALL READ_NUM
         JC   WD_INVALID
-        CMP  AX, 0
-        JE   WD_INVALID
         MOV  BX, AX              ; BX = custom amount
 
 WD_PROCESS:
+        CMP  BX, WD_MIN_AMT
+        JB   WD_OUT_OF_RANGE
+        CMP  BX, WD_MAX_AMT
+        JA   WD_OUT_OF_RANGE
+
+        MOV  AX, BX
+        XOR  DX, DX
+        MOV  CX, WD_DENOM
+        DIV  CX                  ; AX = quotient, DX = remainder
+        CMP  DX, 0
+        JNE  WD_BAD_MULT
+
         MOV  AX, balance
         CMP  AX, BX
         JB   WD_INSUFFICIENT
@@ -196,6 +212,18 @@ WD_CANCEL:
 
 WD_INVALID:
         LEA  DX, msg_inv_amt
+        CALL PRINT_STR
+        CALL PRINT_NL
+        RET
+
+WD_OUT_OF_RANGE:
+        LEA  DX, msg_wd_rng
+        CALL PRINT_STR
+        CALL PRINT_NL
+        RET
+
+WD_BAD_MULT:
+        LEA  DX, msg_wd_mult
         CALL PRINT_STR
         CALL PRINT_NL
         RET
