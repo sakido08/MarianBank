@@ -74,6 +74,13 @@ MM_ReadKey:
 
 MM_Dispatch:
     CMP  BL, '1'
+    JB   MM_CheckKeyDispatch
+    CMP  BL, '8'
+    JA   MM_CheckKeyDispatch
+    CALL PLAY_ATM_BEEP
+
+MM_CheckKeyDispatch:
+    CMP  BL, '1'
     JE   MM_Withdraw
     CMP  BL, '2'
     JE   MM_Deposit
@@ -148,5 +155,6 @@ MAIN ENDP
     INCLUDE src\trf_code.inc    ; TRANSFER_MONEY
     INCLUDE src\ani_code.inc    ; PLAY_INTRO_ANIM (ATM card swipe intro)
     INCLUDE src\pin_code.inc    ; LOGIN_PIN, VERIFY_ACTIVE_PIN, READ_PIN_MASKED
+    INCLUDE src\snd_code.inc    ; PC Speaker ATM sound effects
 
 END MAIN
