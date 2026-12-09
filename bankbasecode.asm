@@ -2,7 +2,10 @@
 .STACK 100h
 
 .DATA
-    MAX_HIST EQU 20
+    MAX_HIST   EQU 20
+    WD_MIN_AMT EQU 100
+    WD_MAX_AMT EQU 10000
+    WD_DENOM   EQU 100
 
     menu_msg    DB 0Dh,0Ah, "=== BANKING SYSTEM ===", 0Dh,0Ah
     DB     "1. Deposit", 0Dh,0Ah
@@ -11,18 +14,23 @@
     DB     "4. Exit", 0Dh,0Ah
     DB     "Choose (1-4): $"
 
-    prompt_amt  DB "Enter amount: $"
-    wd_menu     DB 0Dh,0Ah, "--- Withdraw Options ---", 0Dh,0Ah
-                DB "1. 100", 0Dh,0Ah
-                DB "2. 500", 0Dh,0Ah
-                DB "3. 1000", 0Dh,0Ah
-                DB "4. 5000", 0Dh,0Ah
-                DB "5. Custom Amount", 0Dh,0Ah
-                DB "6. Cancel", 0Dh,0Ah
-                DB "Choose (1-6): $"
-    msg_dep_ok  DB "Deposited successfully.$"
-    msg_wd_ok   DB "Withdrawn successfully.$"
-    msg_wd_can  DB "Withdrawal cancelled.$"
+    prompt_amt    DB "Enter amount: $"
+    prompt_wd_amt DB "Enter amount (0 to cancel): $"
+    wd_menu       DB 0Dh,0Ah, "--- Withdraw Options ---", 0Dh,0Ah
+                  DB "1. 100", 0Dh,0Ah
+                  DB "2. 500", 0Dh,0Ah
+                  DB "3. 1000", 0Dh,0Ah
+                  DB "4. 5000", 0Dh,0Ah
+                  DB "5. Custom Amount", 0Dh,0Ah
+                  DB "6. Cancel (or Esc)", 0Dh,0Ah
+                  DB "Choose (1-6): $"
+    msg_dep_ok    DB "Deposited successfully.$"
+    msg_wd_ok     DB "Withdrawn successfully.$"
+    msg_wd_can    DB "Withdrawal cancelled.$"
+    msg_wd_conf1  DB "Withdraw $"
+    msg_wd_conf2  DB "? (Y/N): $"
+    msg_wd_rng    DB "Error: Withdraw amount must be 100 to 10000.$"
+    msg_wd_mult   DB "Error: Amount must be a multiple of 100.$"
     msg_insuff  DB "Error: Insufficient balance!$"
     msg_inv_amt DB "Error: Invalid amount (enter 1 to 65535).$"
     msg_ovf     DB "Error: Balance limit (65535) exceeded!$"
@@ -130,6 +138,7 @@ DEP_OVERFLOW:
 
     ; ----------------------------------------------------------
     ; DO_WITHDRAW: Preset menu (100/500/1000/5000), custom, cancel
+    ; Enforces 100..10000, multiples of 100, and Y/N confirmation
     ; ----------------------------------------------------------
     DO_WITHDRAW PROC
 WD_MENU_LOOP:
@@ -141,21 +150,29 @@ WD_MENU_LOOP:
         MOV  BL, AL
         CALL PRINT_NL
 
+        CMP  BL, 1Bh             ; Esc cancels back to main menu
+        JE   WD_CANCEL
+        CMP  BL, '6'
+        JE   WD_CANCEL
+        CMP  BL, '5'
+        JE   WD_CUSTOM
+
         CMP  BL, '1'
         JB   WD_BAD_OPT
         CMP  BL, '4'
         JBE  WD_PRESET
-
-        CMP  BL, '5'
-        JE   WD_CUSTOM
-        CMP  BL, '6'
-        JE   WD_CANCEL
 
 WD_BAD_OPT:
         LEA  DX, msg_inv_opt
         CALL PRINT_STR
         CALL PRINT_NL
         JMP  WD_MENU_LOOP
+
+WD_CANCEL:
+        LEA  DX, msg_wd_can
+        CALL PRINT_STR
+        CALL PRINT_NL
+        RET
 
 WD_PRESET:
         SUB  BL, '1'             ; Convert '1'..'4' -> index 0..3
@@ -165,18 +182,35 @@ WD_PRESET:
         JMP  WD_PROCESS
 
 WD_CUSTOM:
-        LEA  DX, prompt_amt
+        LEA  DX, prompt_wd_amt
         CALL PRINT_STR
         CALL READ_NUM
         JC   WD_INVALID
         CMP  AX, 0
-        JE   WD_INVALID
+        JE   WD_CANCEL           ; 0 cancels back to main menu
         MOV  BX, AX              ; BX = custom amount
 
 WD_PROCESS:
+        CMP  BX, WD_MIN_AMT
+        JB   WD_OUT_OF_RANGE
+        CMP  BX, WD_MAX_AMT
+        JA   WD_OUT_OF_RANGE
+
+        MOV  AX, BX
+        XOR  DX, DX
+        MOV  CX, WD_DENOM
+        DIV  CX                  ; AX = quotient, DX = remainder
+        CMP  DX, 0
+        JNE  WD_BAD_MULT
+
         MOV  AX, balance
         CMP  AX, BX
         JB   WD_INSUFFICIENT
+
+        CALL CONFIRM_WD
+        JC   WD_CANCEL
+
+        MOV  AX, balance
         SUB  AX, BX
         MOV  balance, AX
 
@@ -188,14 +222,20 @@ WD_PROCESS:
         CALL PRINT_NL
         RET
 
-WD_CANCEL:
-        LEA  DX, msg_wd_can
+WD_INVALID:
+        LEA  DX, msg_inv_amt
         CALL PRINT_STR
         CALL PRINT_NL
         RET
 
-WD_INVALID:
-        LEA  DX, msg_inv_amt
+WD_OUT_OF_RANGE:
+        LEA  DX, msg_wd_rng
+        CALL PRINT_STR
+        CALL PRINT_NL
+        RET
+
+WD_BAD_MULT:
+        LEA  DX, msg_wd_mult
         CALL PRINT_STR
         CALL PRINT_NL
         RET
@@ -206,6 +246,49 @@ WD_INSUFFICIENT:
         CALL PRINT_NL
         RET
     DO_WITHDRAW ENDP
+
+    ; ----------------------------------------------------------
+    ; CONFIRM_WD: Prompts "Withdraw <BX>? (Y/N): "
+    ; Returns CF = 0 for Y/y, CF = 1 for N/n/Esc
+    ; ----------------------------------------------------------
+    CONFIRM_WD PROC
+CONF_LOOP:
+        LEA  DX, msg_wd_conf1
+        CALL PRINT_STR
+        MOV  AX, BX
+        CALL PRINT_NUM
+        LEA  DX, msg_wd_conf2
+        CALL PRINT_STR
+
+        MOV  AH, 01h
+        INT  21h
+        MOV  DL, AL
+        CALL PRINT_NL
+
+        CMP  DL, 'Y'
+        JE   CONF_YES
+        CMP  DL, 'y'
+        JE   CONF_YES
+        CMP  DL, 'N'
+        JE   CONF_NO
+        CMP  DL, 'n'
+        JE   CONF_NO
+        CMP  DL, 1Bh             ; Esc cancels
+        JE   CONF_NO
+
+        LEA  DX, msg_inv_opt
+        CALL PRINT_STR
+        CALL PRINT_NL
+        JMP  CONF_LOOP
+
+CONF_YES:
+        CLC
+        RET
+
+CONF_NO:
+        STC
+        RET
+    CONFIRM_WD ENDP
 
     ; ----------------------------------------------------------
     ; DO_HISTORY: Shows current balance and transaction history
