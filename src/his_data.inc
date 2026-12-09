@@ -12,20 +12,20 @@
 
     strTypeDeposit  DB "DEPOSIT$"
     strTypeWithdraw DB "WITHDRAWAL$"
+    strTypeTrfOut   DB "TRANSFER OUT$"
+    strTypeTrfIn    DB "TRANSFER IN$"
     strPlusPhp      DB "+PHP $"
     strMinusPhp     DB "-PHP $"
     strNoHistory    DB "No transactions recorded yet.$"
 
     ; ------------------------------------------------------------------------
-    ; Fixed-Size Circular Buffer for Last 10 Successful Transactions
-    ;   txCount (0..10): Number of recorded entries currently in buffer.
-    ;   txHead  (0..9):  Index of the oldest recorded transaction.
-    ;   txType[i]:       1 = DEPOSIT, 2 = WITHDRAWAL (byte array).
-    ;   txAmount[i*2]:   Transaction amount in whole PHP (word array).
-    ;   txBalance[i*2]:  Remaining account balance after transaction (word array).
+    ; Per-Account Fixed-Size Circular Buffers (10 Entries per Account)
+    ;   txCount[acct]: Number of recorded entries for account (0..10).
+    ;   txHead[acct]:  Index of oldest entry for account (0..9).
+    ;   Slot base for account = acct * MAX_HISTORY.
     ; ------------------------------------------------------------------------
-    txCount         DW 0
-    txHead          DW 0
-    txType          DB MAX_HISTORY DUP(0)
-    txAmount        DW MAX_HISTORY DUP(0)
-    txBalance       DW MAX_HISTORY DUP(0)
+    txCount         DB MAX_ACCOUNTS DUP(0)
+    txHead          DB MAX_ACCOUNTS DUP(0)
+    txType          DB MAX_ACCOUNTS * MAX_HISTORY DUP(0)
+    txAmount        DW MAX_ACCOUNTS * MAX_HISTORY DUP(0)
+    txBalance       DW MAX_ACCOUNTS * MAX_HISTORY DUP(0)

@@ -25,12 +25,16 @@
     strOpt4Key      DB "[4]$"
     strOpt4Text     DB " TRANSACTION HISTORY$"
     strOpt5Key      DB "[5]$"
-    strOpt5Text     DB " EXIT SYSTEM$"
-    strOpt6Key      DB "[6] $"
-    strOpt6Text     DB "ABOUT MARIANBANK$"
+    strOpt5Text     DB " FUND TRANSFER$"
+    strOpt6Key      DB "[6]$"
+    strOpt6Text     DB " LOGOUT / SWITCH ACCOUNT$"
+    strOpt7Key      DB "[7]$"
+    strOpt7Text     DB " ABOUT MARIANBANK$"
+    strOpt8Key      DB "[8]$"
+    strOpt8Text     DB " EXIT SYSTEM$"
 
-    strSelectOpt    DB "Select an option [1-5]: $"
-    errBadMenu      DB "Invalid option! Please press a key from 1 to 5.$"
+    strSelectOpt    DB "Select an option [1-8]: $"
+    errBadMenu      DB "Invalid option! Please press a key from 1 to 8.$"
 
     ; ------------------------------------------------------------------------
     ; Exit Confirmation & Closing Strings
@@ -39,5 +43,6 @@
     strExitConfirm  DB "Are you sure you want to exit? [Y/N]: $"
     errBadExitKey   DB "Invalid input! Please press Y (Yes) or N (No).$"
     strByeTitle     DB "Thank you for using MarianBank System!$"
-    strByeSub       DB "Account: Henry Tero (9116969) | Session ended safely.$"
+    strByeAcct      DB "Account: $"
+    strByeSub       DB " | Session ended safely.$"
     strFooterExit   DB "Press Y to exit or N to return to the Main Menu$"

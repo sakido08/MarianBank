@@ -42,7 +42,7 @@ DISPLAY_MENU PROC
     MOV  BL, ATTR_MENU
     CALL PRINT_AT
 
-    LEA  SI, acctName
+    CALL GET_ACTIVE_ACCT_NAME
     MOV  BL, ATTR_TITLE
     CALL PRINT_STR_CUR
 
@@ -52,7 +52,7 @@ DISPLAY_MENU PROC
     MOV  BL, ATTR_MENU
     CALL PRINT_AT
 
-    LEA  SI, acctNumber
+    CALL GET_ACTIVE_ACCT_NUM
     MOV  BL, ATTR_TITLE
     CALL PRINT_STR_CUR
 
@@ -63,19 +63,19 @@ DISPLAY_MENU PROC
     MOV  BL, ATTR_MENU
     CALL PRINT_AT
 
-    MOV  AX, currentBalance
+    CALL GET_ACTIVE_BALANCE
     MOV  BL, ATTR_BALANCE
     CALL PRINT_PHP_AMT
 
     ; --- Section 2: Main Menu Options ---
-    MOV  DH, 11
+    MOV  DH, 10
     MOV  DL, 6
     LEA  SI, strSecMainMenu
     MOV  BL, ATTR_HEADING
     CALL PRINT_AT
 
     ; Option [1] Withdraw Money
-    MOV  DH, 12
+    MOV  DH, 11
     MOV  DL, 8
     LEA  SI, strOpt1Key
     MOV  BL, ATTR_HEADING
@@ -85,7 +85,7 @@ DISPLAY_MENU PROC
     CALL PRINT_STR_CUR
 
     ; Option [2] Deposit Money
-    MOV  DH, 13
+    MOV  DH, 12
     MOV  DL, 8
     LEA  SI, strOpt2Key
     MOV  BL, ATTR_HEADING
@@ -95,7 +95,7 @@ DISPLAY_MENU PROC
     CALL PRINT_STR_CUR
 
     ; Option [3] Check Balance
-    MOV  DH, 14
+    MOV  DH, 13
     MOV  DL, 8
     LEA  SI, strOpt3Key
     MOV  BL, ATTR_HEADING
@@ -105,7 +105,7 @@ DISPLAY_MENU PROC
     CALL PRINT_STR_CUR
 
     ; Option [4] Transaction History
-    MOV  DH, 15
+    MOV  DH, 14
     MOV  DL, 8
     LEA  SI, strOpt4Key
     MOV  BL, ATTR_HEADING
@@ -114,8 +114,8 @@ DISPLAY_MENU PROC
     MOV  BL, ATTR_MENU
     CALL PRINT_STR_CUR
 
-    ; Option [5] Exit System
-    MOV  DH, 16
+    ; Option [5] Fund Transfer
+    MOV  DH, 15
     MOV  DL, 8
     LEA  SI, strOpt5Key
     MOV  BL, ATTR_HEADING
@@ -124,8 +124,8 @@ DISPLAY_MENU PROC
     MOV  BL, ATTR_MENU
     CALL PRINT_STR_CUR
 
-    ; Option [6] About MarianBank
-    MOV  DH, 17
+    ; Option [6] Logout / Switch Account
+    MOV  DH, 16
     MOV  DL, 8
     LEA  SI, strOpt6Key
     MOV  BL, ATTR_HEADING
@@ -134,30 +134,61 @@ DISPLAY_MENU PROC
     MOV  BL, ATTR_MENU
     CALL PRINT_STR_CUR
 
+    ; Option [7] About MarianBank
+    MOV  DH, 17
+    MOV  DL, 8
+    LEA  SI, strOpt7Key
+    MOV  BL, ATTR_HEADING
+    CALL PRINT_AT
+    LEA  SI, strOpt7Text
+    MOV  BL, ATTR_MENU
+    CALL PRINT_STR_CUR
+
+    ; Option [8] Exit System
+    MOV  DH, 18
+    MOV  DL, 8
+    LEA  SI, strOpt8Key
+    MOV  BL, ATTR_HEADING
+    CALL PRINT_AT
+    LEA  SI, strOpt8Text
+    MOV  BL, ATTR_MENU
+    CALL PRINT_STR_CUR
+
     ; --- Section 3: Borderless Peso Emblem on Right Panel ---
     MOV  CX, 8              ; 8 rows tall
     MOV  DH, 10             ; start row (clears row 9 box border)
     LEA  SI, peso_art
 
-@@peso_line_loop:
+DM_PesoLineLoop:
     PUSH CX
     PUSH DX
     MOV  DL, 54             ; right-side column position
     CALL SET_CURSOR
-    MOV  BL, ATTR_HEADING   ; Light Cyan (or 0Eh for Bright Yellow)
+    MOV  BL, ATTR_HEADING
 
-@@peso_char_loop:
+DM_PesoCharLoop:
     LODSB
     CMP  AL, 0
-    JE   @@peso_next_row
+    JE   DM_PesoNextRow
     CALL PRINT_CHAR_CUR
-    JMP  @@peso_char_loop
+    JMP  DM_PesoCharLoop
 
-@@peso_next_row:
+DM_PesoNextRow:
     POP  DX
     INC  DH
     POP  CX
-    LOOP @@peso_line_loop
+    LOOP DM_PesoLineLoop
+
+    ; --- Section 4: Selection Prompt & Footer ---
+    MOV  DH, 19
+    MOV  DL, 6
+    LEA  SI, strSelectOpt
+    MOV  BL, ATTR_PROMPT
+    CALL PRINT_AT
+
+    MOV  DL, 9
+    LEA  SI, strFooterMenu
+    CALL DISPLAY_FOOTER
 
     POP  SI
     POP  DX
@@ -273,10 +304,16 @@ EP_ConfirmYes:
     CALL PRINT_AT
 
     MOV  DH, 13
-    MOV  DL, 13
-    LEA  SI, strByeSub
+    MOV  DL, 17
+    LEA  SI, strByeAcct
     MOV  BL, ATTR_HEADING
     CALL PRINT_AT
+    CALL GET_ACTIVE_ACCT_NAME
+    MOV  BL, ATTR_TITLE
+    CALL PRINT_STR_CUR
+    LEA  SI, strByeSub
+    MOV  BL, ATTR_HEADING
+    CALL PRINT_STR_CUR
 
     ; Move cursor cleanly to row 24 before returning to DOS
     MOV  DH, 24

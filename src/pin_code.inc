@@ -149,6 +149,32 @@ CP_Done:
 COMPARE_PINS ENDP
 
 ; ----------------------------------------------------------------------------
+; VERIFY_ACTIVE_PIN
+; Compares 4 bytes in pinBuf1 against acctPins[activeAcctIdx * 4].
+; Output: AL = 1 if identical, AL = 0 if different
+; Preserves: BX, CX, SI, DI
+; ----------------------------------------------------------------------------
+VERIFY_ACTIVE_PIN PROC
+    PUSH BX
+    PUSH SI
+    PUSH DI
+
+    LEA  SI, pinBuf1
+    MOV  BL, activeAcctIdx
+    XOR  BH, BH
+    SHL  BX, 1
+    SHL  BX, 1              ; BX = activeAcctIdx * 4
+    LEA  DI, acctPins
+    ADD  DI, BX
+    CALL COMPARE_PINS
+
+    POP  DI
+    POP  SI
+    POP  BX
+    RET
+VERIFY_ACTIVE_PIN ENDP
+
+; ----------------------------------------------------------------------------
 ; SETUP_PIN
 ; First-time Card Activation screen: prompts the user to create and confirm
 ; a 4-digit PIN (masked as ****). Rejects short PINs and mismatches.
@@ -193,7 +219,7 @@ SETUP_PIN PROC
     LEA  SI, strPinAcctLbl
     MOV  BL, ATTR_MENU
     CALL PRINT_AT
-    LEA  SI, acctName
+    CALL GET_ACTIVE_ACCT_NAME
     MOV  BL, ATTR_TITLE
     CALL PRINT_STR_CUR
 
@@ -202,7 +228,7 @@ SETUP_PIN PROC
     LEA  SI, strPinNumLbl
     MOV  BL, ATTR_MENU
     CALL PRINT_AT
-    LEA  SI, acctNumber
+    CALL GET_ACTIVE_ACCT_NUM
     MOV  BL, ATTR_TITLE
     CALL PRINT_STR_CUR
 
@@ -360,20 +386,17 @@ LOGIN_PIN PROC
 
     MOV  DH, 10
     MOV  DL, 15
-    LEA  SI, strPinAcctLbl
-    MOV  BL, ATTR_MENU
+    LEA  SI, strPinAcctPrompt
+    MOV  BL, ATTR_PROMPT
     CALL PRINT_AT
-    LEA  SI, acctName
-    MOV  BL, ATTR_TITLE
-    CALL PRINT_STR_CUR
 
     MOV  DH, 11
     MOV  DL, 15
-    LEA  SI, strPinNumLbl
+    LEA  SI, strPinHolderLbl
     MOV  BL, ATTR_MENU
     CALL PRINT_AT
-    LEA  SI, acctNumber
-    MOV  BL, ATTR_TITLE
+    LEA  SI, strPinDash
+    MOV  BL, ATTR_MENU
     CALL PRINT_STR_CUR
 
     MOV  DH, 12
@@ -395,9 +418,78 @@ LOGIN_PIN PROC
     MOV  BL, ATTR_PROMPT
     CALL PRINT_AT
 
-    MOV  DL, 15
+    ; Demo accounts hint below login box
+    MOV  DH, 17
+    MOV  DL, 12
+    LEA  SI, strPinDemoHint
+    MOV  BL, ATTR_HEADING
+    CALL PRINT_AT
+
+    MOV  DL, 10
     LEA  SI, strFooterLogin
     CALL DISPLAY_FOOTER
+
+LP_AcctLoop:
+    ; Display Attempts Remaining color-coded (3=Green, 2=Yellow, 1=Red)
+    MOV  BL, ATTR_BALANCE
+    CMP  pinTriesLeft, 2
+    JA   LP_InitTries
+    MOV  BL, ATTR_WITHDRAW
+    CMP  pinTriesLeft, 2
+    JE   LP_InitTries
+    MOV  BL, ATTR_ERROR
+LP_InitTries:
+    MOV  DH, 13
+    MOV  DL, 36
+    CALL SET_CURSOR
+    MOV  AL, pinTriesLeft
+    ADD  AL, '0'
+    CALL PRINT_CHAR_CUR
+
+    ; Read 7-digit account number at (row 10, col 36)
+    MOV  DH, 10
+    MOV  DL, 36
+    CALL READ_ACCT_NUM
+    JNC  LP_LookupAcct
+
+    MOV  DH, 19
+    LEA  SI, errAcctLen
+    CALL DISPLAY_ERROR
+    JMP  LP_AcctLoop
+
+LP_LookupAcct:
+    CALL FIND_ACCOUNT_BY_NUM
+    JNC  LP_AcctFound
+
+    MOV  DH, 19
+    LEA  SI, errAcctNotFound
+    CALL DISPLAY_ERROR
+    JMP  LP_AcctLoop
+
+LP_AcctFound:
+    MOV  activeAcctIdx, AL
+
+    ; Clear error line (row 19) and display matched Account Holder (row 11)
+    MOV  DH, 19
+    MOV  DL, 4
+    MOV  CX, 72
+    MOV  AL, ' '
+    MOV  BL, ATTR_BG
+    CALL DRAW_HLINE
+
+    MOV  DH, 11
+    MOV  DL, 36
+    MOV  CX, 28
+    MOV  AL, ' '
+    MOV  BL, ATTR_BG
+    CALL DRAW_HLINE
+
+    MOV  DH, 11
+    MOV  DL, 36
+    CALL SET_CURSOR
+    CALL GET_ACTIVE_ACCT_NAME
+    MOV  BL, ATTR_TITLE
+    CALL PRINT_STR_CUR
 
 LP_AttemptLoop:
     ; Display Attempts Remaining color-coded (3=Green, 2=Yellow, 1=Red)
@@ -425,15 +517,13 @@ LP_PrintTries:
     JNC  LP_Verify
 
     ; Short input does not burn an attempt; prompt for 4 full digits
-    MOV  DH, 18
+    MOV  DH, 19
     LEA  SI, errPinShort
     CALL DISPLAY_ERROR
     JMP  LP_AttemptLoop
 
 LP_Verify:
-    LEA  SI, pinBuf1
-    LEA  DI, storedPin
-    CALL COMPARE_PINS
+    CALL VERIFY_ACTIVE_PIN
     CMP  AL, 1
     JE   LP_Granted
 
@@ -442,16 +532,19 @@ LP_Verify:
     CMP  pinTriesLeft, 0
     JE   LP_LockedOut
 
-    MOV  DH, 18
+    MOV  DH, 19
     LEA  SI, strPinWrong
     CALL DISPLAY_ERROR
     JMP  LP_AttemptLoop
 
 LP_Granted:
-    MOV  DH, 18
+    MOV  DH, 19
     LEA  SI, strPinGranted
     MOV  BL, ATTR_BALANCE
     CALL DISPLAY_SUCCESS
+    CALL GET_ACTIVE_ACCT_NAME
+    MOV  BL, ATTR_BALANCE
+    CALL PRINT_STR_CUR
 
     MOV  aniSkipFlag, 0
     MOV  CX, 14             ; ~0.75s pause (skippable)

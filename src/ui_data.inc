@@ -47,7 +47,7 @@
     ; ------------------------------------------------------------------------
     strAppTitle     DB "MarianBank System$"
     strAppSub       DB '"Pera mo, Pera ko, Pera nating lahat!"$'
-    strFooterMenu   DB "Press [1]-[5] to select an operation  |  Amounts in whole PHP$"
+    strFooterMenu   DB "Press [1]-[8] to select an operation  |  Amounts in whole PHP$"
     strFooterBack   DB "Press any key to return to the Main Menu...$"
 
     strErrPrefix    DB "[ERROR] $"
