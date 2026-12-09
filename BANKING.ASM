@@ -23,6 +23,7 @@
     INCLUDE src\bal_data.inc    ; Check balance screen strings
     INCLUDE src\his_data.inc    ; 10-entry circular history arrays & table hdrs
     INCLUDE src\ani_data.inc    ; Startup ATM card-swipe intro animation data
+    INCLUDE src\pin_data.inc    ; First-time PIN setup & 3-try masked login data
 
 .CODE
 
@@ -41,6 +42,13 @@ MAIN PROC
 
     ; Play startup ATM card-insertion animation (press any key to skip)
     CALL PLAY_INTRO_ANIM
+
+    ; First-time Card Activation (set 4-digit PIN) + 3-try masked ATM Login
+    CALL SETUP_PIN
+    CALL LOGIN_PIN
+    CMP  AL, 1
+    JE   MM_Redraw
+    JMP  MM_Terminate
 
 MM_Redraw:
     CALL DISPLAY_MENU
@@ -119,5 +127,6 @@ MAIN ENDP
     INCLUDE src\bal_code.inc    ; CHECK_BALANCE
     INCLUDE src\his_code.inc    ; RECORD_HISTORY, DISPLAY_HISTORY
     INCLUDE src\ani_code.inc    ; PLAY_INTRO_ANIM (ATM card swipe intro)
+    INCLUDE src\pin_code.inc    ; SETUP_PIN, LOGIN_PIN (masked PIN + lockout)
 
 END MAIN

@@ -8,6 +8,7 @@ A console-based **8086 Assembly Banking Management System** with a colored BIOS 
   - Dark blue background (`17h`), cyan CP437 double/single-line borders (`13h`), bright white title (`1Fh`), light cyan headings (`1Bh`), bright green balances & deposits (`1Ah`), yellow withdrawals & prompts (`1Eh`), and bright red error messages (`1Ch`).
   - Colored interactive input with Backspace editing (no black-background DOS artifacts).
 - **Startup ATM Card Animation (`PLAY_INTRO_ANIM`)** — Animated MarianBank debit card sliding into a glowing card reader slot with LED indicators (`READY` → `READING...` → `VERIFIED!`) and a verification progress bar (press any key to skip).
+- **Card Activation & Masked PIN Login (`SETUP_PIN`, `LOGIN_PIN`)** — First-time 4-digit PIN setup with confirmation (`****` masked input + Backspace), followed by an ATM Security Login screen with color-coded remaining attempts (`3` → `2` → `1`) and automatic card-retention lockout after 3 failed tries.
 - **[1] Withdraw Money (`WITHDRAW_MONEY`)** — Validates positive whole PHP amounts, blocks withdrawals exceeding available balance, updates balance, and logs successful withdrawals.
 - **[2] Deposit Money (`DEPOSIT_MONEY`)** — Validates positive whole PHP amounts, prevents 16-bit arithmetic overflow above `PHP 65,535`, updates balance, and logs successful deposits.
 - **[3] Check Balance (`CHECK_BALANCE`)** — Displays a framed Account Summary showing Account Name (`Henry Tero`), Account Number (`9116969`), and live highlighted balance in `PHP`.
@@ -38,7 +39,9 @@ MarianBank/
     ├── his_data.inc     # 10-entry circular history arrays & table headers
     ├── his_code.inc     # RECORD_HISTORY, DISPLAY_HISTORY
     ├── ani_data.inc     # Startup ATM card-swipe graphics & status messages
-    └── ani_code.inc     # PLAY_INTRO_ANIM (BIOS timer-driven card animation)
+    ├── ani_code.inc     # PLAY_INTRO_ANIM (BIOS timer-driven card animation)
+    ├── pin_data.inc     # First-time PIN setup & 3-try login strings/buffers
+    └── pin_code.inc     # READ_PIN_MASKED, COMPARE_PINS, SETUP_PIN, LOGIN_PIN
 ```
 
 ## How to Assemble & Run (DOSBox)
